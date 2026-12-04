@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import AgentAvatar from "./AgentAvatar";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Hash, ListPlus, Send, UserRound } from "lucide-react";
 import type { Agent, Channel, Message } from "@/lib/types";
@@ -219,13 +220,17 @@ export default function ChatView({ ctx }: { ctx: any }) {
                     </p>
                   ) : (
                     threadMessages.map((m: Message) => {
+                      const senderAgent =
+                        m.sender_type === "agent"
+                          ? agents.find(
+                              (a: Agent) => a.id === m.sender_agent_id,
+                            )
+                          : undefined;
                       const senderName =
                         m.sender_type === "owner"
                           ? "Kamu"
                           : m.sender_type === "agent"
-                            ? (agents.find(
-                                (a: Agent) => a.id === m.sender_agent_id,
-                              )?.name ?? "Agent")
+                            ? (senderAgent?.name ?? "Agent")
                             : "Sistem";
                       return (
                         <div
@@ -233,6 +238,12 @@ export default function ChatView({ ctx }: { ctx: any }) {
                           className={`msg${m.sender_type === "system" ? " system" : ""}`}
                         >
                           <div className="msg-head">
+                            {senderAgent ? (
+                              <AgentAvatar
+                                slug={senderAgent.slug}
+                                size={26}
+                              />
+                            ) : null}
                             <span
                               className={`msg-sender${m.sender_type === "owner" ? " owner" : ""}`}
                             >

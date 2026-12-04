@@ -45,6 +45,7 @@ import ApprovalsView from "./ApprovalsView";
 import ProjectsView from "./ProjectsView";
 import ActivityView, { activityActor } from "./ActivityView";
 import { EmptyState, Notice, PresenceStatus, TaskStatus } from "./ui";
+import AgentAvatar from "./AgentAvatar";
 
 /* ---------------- login / config screens ---------------- */
 
@@ -53,9 +54,7 @@ function ConfigErrorScreen() {
     <div className="center-screen">
       <div className="login-panel">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            M
-          </span>
+          <AgentAvatar slug="muse" status="standby" size={40} />
           <span>
             <span className="brand-name" style={{ display: "block" }}>
               MuseOS
@@ -137,9 +136,7 @@ function LoginScreen() {
     <div className="center-screen">
       <div className="login-panel">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            M
-          </span>
+          <AgentAvatar slug="muse" status="standby" size={40} />
           <span>
             <span className="brand-name" style={{ display: "block" }}>
               MuseOS
@@ -303,13 +300,15 @@ function HomeView({ ctx }: { ctx: any }) {
 
   return (
     <div>
-      <div className="page-head">
+      <div className="page-head greeting">
         <div>
-          <h1>Command center</h1>
+          <div className="eyebrow">My Workspace</div>
+          <h1>Agent kamu, semua di satu ruangan.</h1>
           <p className="sub">
             Status agent, tugas, dan approval dalam satu layar.
           </p>
         </div>
+        <div className="orb" aria-hidden="true" />
         <div className="head-actions">
           {umum ? (
             <button
@@ -397,8 +396,8 @@ function HomeView({ ctx }: { ctx: any }) {
           />
         </section>
       ) : (
-        <section className="panel">
-          <div className="panel-head">
+        <section aria-label="Agent">
+          <div className="panel-head" style={{ padding: "0 2px 10px" }}>
             <h2>Agent</h2>
             <button
               type="button"
@@ -408,21 +407,36 @@ function HomeView({ ctx }: { ctx: any }) {
               Semua agent ({agents.length})
             </button>
           </div>
-          <div className="panel-body">
-            {sortedAgents.slice(0, 6).map((agent: Agent) => (
+          <div className="agent-grid">
+            {sortedAgents.slice(0, 6).map((agent: Agent, i: number) => (
               <button
                 key={agent.id}
                 type="button"
-                className="row"
+                className="agent-card"
                 onClick={() => ctx.openAgent(agent.id)}
+                onPointerMove={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const x = (e.clientX - r.left) / r.width - 0.5;
+                  const y = (e.clientY - r.top) / r.height - 0.5;
+                  e.currentTarget.style.transform = `rotateY(${x * 14}deg) rotateX(${-y * 14}deg) translateY(-3px)`;
+                }}
+                onPointerLeave={(e) => {
+                  e.currentTarget.style.transform = "";
+                }}
               >
-                <span className="row-main">
-                  <span className="row-title">{agent.name}</span>
-                  <span className="row-meta" style={{ display: "block" }}>
-                    @{agent.slug} · {agent.division || "tanpa divisi"} ·
-                    heartbeat {timeAgo(agent.last_heartbeat_at, now)}
-                  </span>
-                </span>
+                <AgentAvatar
+                  slug={agent.slug}
+                  status={agentPresence(agent, tasks, now)}
+                  size={64}
+                  floatDelay={i * 0.7}
+                />
+                <div className="agent-name">{agent.name}</div>
+                <div className="agent-meta">
+                  @{agent.slug} · {agent.division || "tanpa divisi"}
+                </div>
+                <div className="agent-meta">
+                  heartbeat {timeAgo(agent.last_heartbeat_at, now)}
+                </div>
                 <PresenceStatus agent={agent} tasks={tasks} now={now} />
               </button>
             ))}
@@ -1550,9 +1564,7 @@ export default function Dashboard() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            M
-          </span>
+          <AgentAvatar slug="muse" status="standby" size={40} />
           <span>
             <span className="brand-name" style={{ display: "block" }}>
               MuseOS
@@ -1570,6 +1582,8 @@ export default function Dashboard() {
                 className={`nav-item${view === item.view ? " active" : ""}`}
                 onClick={() => ctx.setView(item.view)}
                 aria-current={view === item.view ? "page" : undefined}
+                aria-label={item.label}
+                title={item.label}
               >
                 <Icon size={18} />
                 {item.label}
@@ -1705,6 +1719,8 @@ export default function Dashboard() {
               className={view === item.view ? "active" : ""}
               onClick={() => ctx.setView(item.view)}
               aria-current={view === item.view ? "page" : undefined}
+                aria-label={item.label}
+                title={item.label}
             >
               <Icon size={20} />
               {item.label}
