@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity as ActivityIcon,
   Bot,
@@ -415,13 +415,20 @@ function HomeView({ ctx }: { ctx: any }) {
                 className="agent-card"
                 onClick={() => ctx.openAgent(agent.id)}
                 onPointerMove={(e) => {
+                  if (e.pointerType === "touch") return;
                   const r = e.currentTarget.getBoundingClientRect();
-                  const x = (e.clientX - r.left) / r.width - 0.5;
-                  const y = (e.clientY - r.top) / r.height - 0.5;
+                  const px = (e.clientX - r.left) / r.width;
+                  const py = (e.clientY - r.top) / r.height;
+                  const x = px - 0.5;
+                  const y = py - 0.5;
+                  e.currentTarget.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+                  e.currentTarget.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
                   e.currentTarget.style.transform = `rotateY(${x * 14}deg) rotateX(${-y * 14}deg) translateY(-3px)`;
                 }}
                 onPointerLeave={(e) => {
                   e.currentTarget.style.transform = "";
+                  e.currentTarget.style.removeProperty("--mx");
+                  e.currentTarget.style.removeProperty("--my");
                 }}
               >
                 <AgentAvatar
@@ -1559,6 +1566,13 @@ export default function Dashboard() {
     { view: "approvals", label: "Approval", icon: ShieldCheck },
   ];
   const moreActive = ["agents", "projects", "activity"].includes(view);
+  const activeBottomIdx =
+    moreActive || moreOpen
+      ? 4
+      : Math.max(
+          0,
+          bottomItems.findIndex((item) => item.view === view),
+        );
 
   return (
     <div className="shell">
@@ -1709,7 +1723,11 @@ export default function Dashboard() {
         </>
       ) : null}
 
-      <nav className="bottom-nav" aria-label="Navigasi bawah">
+      <nav
+        className="bottom-nav"
+        aria-label="Navigasi bawah"
+        style={{ "--active-idx": activeBottomIdx } as CSSProperties}
+      >
         {bottomItems.map((item) => {
           const Icon = item.icon;
           return (

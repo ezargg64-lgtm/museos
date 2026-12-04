@@ -21,6 +21,11 @@
   --radius: 16px;
   --radius-sm: 10px;
   --sidebar-w: 76px;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --dur-fast: 150ms;
+  --dur-mid: 220ms;
+  --dur-slow: 280ms;
 }
 
 * {
@@ -1136,10 +1141,15 @@ pre.block {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  .agent-card {
+    transform: none !important;
   }
 }
 
@@ -1148,9 +1158,35 @@ pre.block {
 body { font-size: 14px; }
 .page-head h1 { letter-spacing: -0.02em; }
 .panel { border-radius: var(--radius); }
-.btn { border-radius: 999px; transition: transform .18s cubic-bezier(.22,1,.36,1), background .18s; }
-.btn:active { transform: scale(.97); }
-.row { animation: rise .22s cubic-bezier(.22,1,.36,1) both; }
+.btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  transition: transform var(--dur-mid) var(--ease-spring), background var(--dur-fast) var(--ease-out);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.18) 50%, transparent 75%);
+    transform: translateX(-110%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  }
+  .btn:hover:not(:disabled)::after {
+    transform: translateX(110%);
+    opacity: 1;
+  }
+}
+.row { animation: rise var(--dur-mid) var(--ease-out) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* slim icon sidebar (desktop) */
@@ -1169,19 +1205,62 @@ body { font-size: 14px; }
 .greeting { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .eyebrow { font-size: 12px; color: var(--muted); }
 .greeting h1 { font-size: 28px; letter-spacing: -0.02em; margin-top: 2px; }
-.orb { width: 52px; height: 52px; flex: none; border-radius: 50%;
+.orb {
+  position: relative;
+  overflow: hidden;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #e0f2fe, #7dd3fc 38%, #2563eb 78%, #1e3a8a);
   box-shadow: 0 14px 28px rgba(37,99,235,.35), inset -6px -8px 16px rgba(0,0,0,.25);
-  animation: orb-float 5s ease-in-out infinite; }
-@keyframes orb-float { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-6px) scale(1.04); } }
+  animation: orb-wobble 6s ease-in-out infinite;
+}
+.orb::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(125,211,252,.2) 40%, transparent 68%);
+  pointer-events: none;
+  animation: orb-caustic 6s ease-in-out infinite;
+}
+@keyframes orb-wobble {
+  0%, 100% { transform: translateY(0) scaleX(1) scaleY(1) rotate(0deg); }
+  25% { transform: translateY(-4px) scaleX(1.05) scaleY(0.95) rotate(-1.5deg); }
+  50% { transform: translateY(-6px) scaleX(0.96) scaleY(1.05) rotate(1.5deg); }
+  75% { transform: translateY(-2px) scaleX(1.03) scaleY(0.97) rotate(-0.5deg); }
+}
+@keyframes orb-caustic {
+  0%, 100% { transform: translate(-6%, -6%) scale(0.95) rotate(0deg); opacity: 0.75; }
+  50% { transform: translate(10%, 8%) scale(1.1) rotate(18deg); opacity: 1; }
+}
 
-/* agent character cards + 3D tilt */
+/* agent character cards + 3D tilt (matte cards) */
 .agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; perspective: 700px; margin-bottom: 16px; }
-.agent-card { background: var(--panel); border: 1px solid rgba(255,255,255,.05); border-radius: 16px;
+.agent-card { position: relative; overflow: hidden; background: var(--panel); border: 1px solid rgba(255,255,255,.05); border-radius: 16px;
   padding: 20px 12px 16px; text-align: center; color: var(--paper); cursor: pointer;
   transform-style: preserve-3d; will-change: transform;
-  transition: transform .35s cubic-bezier(.22,1,.36,1), background .25s; min-height: 44px; }
+  transition: transform var(--dur-slow) var(--ease-out), background var(--dur-mid) var(--ease-out); min-height: 44px; }
 .agent-card:hover { background: var(--panel-2); }
+@media (hover: hover) and (pointer: fine) {
+  .agent-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      circle 140px at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.14),
+      rgba(255, 255, 255, 0.04) 45%,
+      transparent 72%
+    );
+    opacity: 0;
+    transition: opacity var(--dur-mid) var(--ease-out);
+  }
+  .agent-card:hover::after { opacity: 1; }
+}
 .agent-card .agent-name { font-size: 13px; font-weight: 600; margin-top: 12px; }
 .agent-card .agent-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .agent-avatar { display: inline-block; animation: avatar-float 4.5s ease-in-out infinite; }
@@ -1196,7 +1275,33 @@ body { font-size: 14px; }
   border: 1px solid rgba(255,255,255,.14);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 12px 32px rgba(0,0,0,.5);
 }
-.composer { border-radius: 20px; padding: 10px; }
+.modal-backdrop {
+  animation: modal-backdrop-in var(--dur-mid) var(--ease-out) both;
+}
+.modal {
+  animation: modal-panel-in var(--dur-slow) var(--ease-spring) both;
+}
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modal-panel-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.composer { position: relative; border-radius: 20px; padding: 10px; }
+.composer::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity var(--dur-mid) var(--ease-out);
+}
+.composer:focus-within::after { opacity: 1; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .modal, .more-menu, .composer, .bottom-nav { background: #1f1f22; }
 }
@@ -1208,7 +1313,37 @@ body { font-size: 14px; }
     -webkit-backdrop-filter: blur(18px) saturate(1.6);
     border: 1px solid rgba(255,255,255,.14);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 12px 32px rgba(0,0,0,.5); }
-  .bottom-nav button { min-height: 52px; border-radius: 999px; }
-  .bottom-nav button.active { background: rgba(255,255,255,.92); color: #0a0a0b; }
-  .more-menu { bottom: calc(88px + env(safe-area-inset-bottom)); border-radius: 20px; }
+  .bottom-nav::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: calc((100% - 12px) / 5);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(235,235,238,.88) 100%);
+    box-shadow: inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(0,0,0,.08), 0 4px 14px rgba(0,0,0,.3);
+    transform: translateX(calc(var(--active-idx, 0) * 100%));
+    transition: transform var(--dur-slow) var(--ease-spring);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .bottom-nav button {
+    position: relative;
+    z-index: 1;
+    min-height: 52px;
+    border-radius: 999px;
+    transition: color var(--dur-mid) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+  }
+  .bottom-nav button:active { transform: scale(0.965); }
+  .bottom-nav button.active { background: transparent; color: #0a0a0b; }
+  .more-menu {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    border-radius: 20px;
+    animation: more-menu-in var(--dur-mid) var(--ease-spring) both;
+  }
+  @keyframes more-menu-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
 }
