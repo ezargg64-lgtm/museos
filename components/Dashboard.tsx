@@ -302,7 +302,6 @@ function HomeView({ ctx }: { ctx: any }) {
     <div>
       <div className="page-head greeting">
         <div>
-          <div className="eyebrow">My Workspace</div>
           <h1>Agent kamu, semua di satu ruangan.</h1>
           <p className="sub">
             Status agent, tugas, dan approval dalam satu layar.
@@ -344,8 +343,7 @@ function HomeView({ ctx }: { ctx: any }) {
         <div className="count-cell">
           <div className="count-num">{counts.standby}</div>
           <div className="count-label">
-            <span className="dot standby" aria-hidden="true" /> Online ·
-            standby
+            <span className="dot standby" aria-hidden="true" /> Online, standby
           </div>
         </div>
         <div className="count-cell">
@@ -439,7 +437,7 @@ function HomeView({ ctx }: { ctx: any }) {
                 />
                 <div className="agent-name">{agent.name}</div>
                 <div className="agent-meta">
-                  @{agent.slug} · {agent.division || "tanpa divisi"}
+                  @{agent.slug}, {agent.division || "tanpa divisi"}
                 </div>
                 <div className="agent-meta">
                   heartbeat {timeAgo(agent.last_heartbeat_at, now)}
