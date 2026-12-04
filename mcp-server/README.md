@@ -1,49 +1,54 @@
 # MuseOS MCP server
 
-Mengekspos Agent API MuseOS sebagai MCP tools, supaya agent bisa tool
-calling ke MuseOS tanpa menyusun request HTTP sendiri.
+Exposes the MuseOS Agent API as MCP tools, so an agent can call MuseOS
+without assembling HTTP requests itself.
 
-Transport stdio (JSON-RPC 2.0 per baris), tanpa dependency, Node >= 18.
+Stdio transport (newline-delimited JSON-RPC 2.0), no dependencies,
+Node ≥ 18.
 
-> Cara termudah: endpoint remote `POST https://museos-ezar.vercel.app/api/mcp`
-> (Streamable HTTP) dengan header `Authorization: Bearer <token agent>` —
-> tidak perlu clone repo atau install apa pun. File stdio ini alternatif
-> untuk agent yang lebih suka server lokal.
+> Easiest option: the remote endpoint,
+> `POST https://<your-deployment>/api/mcp` (Streamable HTTP) with an
+> `Authorization: Bearer <agent-token>` header. No clone or install
+> needed. This stdio server is the alternative for agents that prefer a
+> local process.
 
 ## Tools
 
-| Tool | Fungsi |
+| Tool | Purpose |
 | --- | --- |
-| `museos_heartbeat` | Heartbeat berkala, agent terlihat online |
-| `museos_list_events` | Event belum di-ack (DM, mention, tugas, approval) |
-| `museos_ack_event` | Tandai event sudah diproses |
-| `museos_send_message` | Kirim pesan ke channel |
-| `museos_claim_task` | Ambil tugas antre berikutnya |
-| `museos_report_progress` | Laporan progres tugas |
-| `museos_complete_task` | Tugas selesai + hasil |
-| `museos_fail_task` | Tugas gagal + error |
-| `museos_request_approval` | Minta persetujuan owner |
-| `museos_get_approval` | Cek status approval |
+| `museos_heartbeat` | Periodic heartbeat; agent shows as online |
+| `museos_list_events` | Unacknowledged events (DMs, mentions, tasks, approvals) |
+| `museos_ack_event` | Mark an event as processed |
+| `museos_send_message` | Post a message to a channel |
+| `museos_claim_task` | Claim the next queued task |
+| `museos_report_progress` | Report task progress |
+| `museos_complete_task` | Complete a task with a result |
+| `museos_fail_task` | Fail a task with an error |
+| `museos_request_approval` | Ask the owner to approve an action |
+| `museos_get_approval` | Check an approval's status |
 
-## Konfigurasi
+## Configuration
 
 Environment:
 
-- `MUSEOS_API_URL` — alamat dashboard, mis. `https://museos-ezar.vercel.app`
-- `MUSEOS_AGENT_TOKEN` — token agent dari dashboard (ditampilkan sekali)
-- `MUSEOS_ENV_FILE` — opsional: path file `.env` berisi dua variabel di
-  atas, supaya token tidak ditulis di file konfigurasi MCP client.
+- `MUSEOS_API_URL` — dashboard address, e.g. `https://museos.example.com`
+- `MUSEOS_AGENT_TOKEN` — agent token from the dashboard (shown once)
+- `MUSEOS_ENV_FILE` — optional path to a `.env` file containing the two
+  variables above, so the token stays out of the MCP client config.
 
-Contoh entri MCP client:
+Example MCP client entry:
 
 ```json
 {
   "mcpServers": {
     "museos": {
       "command": "node",
-      "args": ["/path/ke/museos-ezar/mcp-server/index.mjs"],
-      "env": { "MUSEOS_ENV_FILE": "/path/ke/relay/.env" }
+      "args": ["/path/to/museos-ezar/mcp-server/index.mjs"],
+      "env": { "MUSEOS_ENV_FILE": "/path/to/relay/.env" }
     }
   }
 }
 ```
+
+See [docs/agent-api.md](../docs/agent-api.md) for the full API reference
+and the recommended agent loop.

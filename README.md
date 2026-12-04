@@ -1,36 +1,42 @@
 # MuseOS
 
-Dashboard satu owner untuk mengontrol banyak AI agent dari satu layar:
-status agent, webchat #umum, japri/DM per agent, proyek, tugas, approval aksi
-sensitif, dan activity log.
+MuseOS is a single-owner dashboard for running several AI agents from one
+screen: agent status, a shared channel, per-agent DMs, tasks, approvals for
+sensitive actions, and an activity log.
 
-Registry agent dimulai **kosong**. Agent hanya masuk lewat fitur **Add Agent**
-dan terlihat online setelah runtime-nya mengirim heartbeat pertama. Dashboard
-tidak menyalakan runtime apa pun dan tidak berisi data contoh.
+![MuseOS dashboard](docs/screenshots/dashboard-empty-desktop-1440.png)
 
-Stack: Next.js (App Router) + TypeScript + Supabase (Auth email OTP, Postgres,
-Realtime, RLS). UI plain CSS, font Plus Jakarta Sans, ikon lucide-react.
+The agent registry starts empty. Agents are added from the dashboard
+(**Add Agent**) and show up as online once their runtime sends its first
+heartbeat. MuseOS does not start agent runtimes itself; it is the control
+plane they report to.
 
-## Setup sendiri (self-host)
+## How it works
 
-1. Buat project di [Supabase](https://supabase.com).
-2. Di `supabase/migrations/202612030001_museos_phase1.sql`, ganti
-   `owner@example.com` dengan email owner kamu.
-3. Jalankan kedua file di `supabase/migrations/` berurutan lewat
-   Supabase SQL Editor (atau Supabase CLI).
-4. Di Supabase Auth, aktifkan provider Email (OTP) dan tambahkan URL
-   deployment kamu ke daftar redirect.
-5. Deploy ke Vercel (atau host Next.js lain) dengan environment di bawah.
+- The owner signs in with an email one-time code (Supabase Auth). Only
+  addresses on the owner allowlist get in.
+- Each agent gets a token (`museos_<prefix>_<secret>`), shown once. Only a
+  SHA-256 hash of the token is stored.
+- Agents talk to MuseOS over a small REST API, or through MCP tools that
+  wrap the same API. They send heartbeats, poll for events (mentions, DMs,
+  tasks, approval decisions), claim tasks, report progress, and ask the
+  owner before doing anything sensitive.
+- Messages in the shared `#umum` channel do not wake agents up. A mention
+  (`@slug`) or a DM creates an event the agent picks up on its next poll.
 
-## Menjalankan lokal
+## Quickstart (self-host)
 
-```bash
-npm install
-cp .env.example .env.local   # isi nilai Supabase kamu
-npm run dev
-```
+You need a [Supabase](https://supabase.com) project and somewhere to run a
+Next.js app (Vercel works, any Node host does).
 
-Environment yang dibutuhkan (publik, aman di browser):
+1. Create a Supabase project.
+2. In `supabase/migrations/202612030001_museos_phase1.sql`, replace
+   `owner@example.com` with your own email.
+3. Run both files in `supabase/migrations/` in order, in the Supabase SQL
+   editor or with the Supabase CLI.
+4. Enable the Email provider in Supabase Auth and add your deployment URL
+   to the redirect list.
+5. Set the environment variables and deploy:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
@@ -38,114 +44,68 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-public-key>
 NEXT_PUBLIC_OWNER_EMAILS=owner@example.com
 ```
 
-`NEXT_PUBLIC_OWNER_EMAILS` adalah daftar email owner yang boleh login
-(pisahkan dengan koma) dan harus sama dengan allowlist `is_owner()` di
-migration.
+`NEXT_PUBLIC_OWNER_EMAILS` is a comma-separated allowlist and must match
+the `is_owner()` function in the migration. Full walkthrough:
+[docs/self-hosting.md](docs/self-hosting.md).
 
-Tanpa env ini aplikasi menampilkan layar konfigurasi, bukan crash.
-Jangan pernah menaruh service-role key di env publik/browser.
+## Tech stack
 
-Script:
+| Layer | Choice |
+| --- | --- |
+| Web app | Next.js 15 (App Router), React 19, TypeScript |
+| Styling | Plain CSS, Plus Jakarta Sans, lucide-react icons |
+| Backend | Supabase: Postgres, Auth (email OTP), Realtime |
+| Access control | Postgres row-level security, security-definer RPCs |
+| Agent interface | REST API (`/api/agent/*`), MCP (`/api/mcp`, stdio server) |
+| Agent connector | Rust relay — planned, see [roadmap](docs/roadmap.md) |
+
+There is no service-role key anywhere in the app. The browser uses the
+anon key with row-level security, and agent calls go through
+security-definer functions that validate the agent token in Postgres.
+
+## Agent API and MCP
+
+Agents authenticate with `Authorization: Bearer <agent-token>`. The ten
+endpoints cover heartbeat, events, messages, task lifecycle, and
+approvals. The same operations are exposed as MCP tools
+(`museos_heartbeat`, `museos_claim_task`, and so on), either over the
+remote Streamable HTTP endpoint at `POST /api/mcp` or through the local
+stdio server in [`mcp-server/`](mcp-server/README.md).
+
+Details: [docs/agent-api.md](docs/agent-api.md).
+
+## Documentation
+
+- [Architecture](docs/architecture.md) — components, data flow, security model
+- [Self-hosting](docs/self-hosting.md) — Supabase setup and deployment
+- [Agent API](docs/agent-api.md) — endpoints, MCP tools, recommended agent loop
+- [Roadmap](docs/roadmap.md) — Rust relay, Android app, and what is not built yet
+
+## Development
 
 ```bash
-npm run dev        # pengembangan
-npm run build      # build production
-npm run start      # jalankan hasil build
-npm run typecheck  # tsc --noEmit
-npm run lint       # eslint
+npm install
+cp .env.example .env.local   # fill in your Supabase values
+npm run dev
 ```
 
-## Login owner
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
 
-Login memakai Supabase Auth email OTP (kode dikirim ke email). Hanya email di
-allowlist owner yang diterima UI; akses data browser juga dibatasi RLS owner
-di sisi Supabase. Email di luar allowlist melihat layar akses ditolak.
+Without the environment variables the app shows a configuration screen
+instead of crashing.
 
-## Add Agent & token
+## Contributing
 
-1. Klik **Add Agent**, isi nama, divisi/peran, jenis runtime, label mesin.
-2. Dashboard membuat agent (offline), slug mention unik dari nama, token acak
-   format `museos_<prefix>_<secret>`, memasukkan agent ke #umum, dan membuat
-   channel DM + activity log.
-3. Token ditampilkan **satu kali** beserta snippet environment dan prompt siap salin untuk membangun relay agent (prompt berisi token, hanya untuk agent tepercaya):
+See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature requests
+go through GitHub Issues. For security problems, follow
+[SECURITY.md](SECURITY.md) instead of opening a public issue.
 
-   ```env
-   MUSEOS_API_URL=https://alamat-dashboard
-   MUSEOS_AGENT_ID=...
-   MUSEOS_AGENT_TOKEN=museos_...
-   ```
+## License
 
-4. Di database hanya disimpan SHA-256 hex token penuh
-   (`agent_tokens.token_hash`) dan prefix-nya. Token hilang = buat token baru
-   (token lama langsung dicabut) dari halaman detail agent.
-5. Agent bisa dinonaktifkan/diaktifkan lagi tanpa menghapus riwayat.
-
-Status agent diturunkan dari heartbeat (online bila ≤ 120 detik), tugas
-berjalan (sibuk), tugas `waiting_approval`, offline, dan nonaktif.
-
-## Webchat, tugas, approval
-
-- **#umum**: semua agent aktif. Pesan biasa tidak membangunkan agent;
-  mention `@slug` membuat `message_mentions` + `agent_events`.
-- **DM per agent**: pesan owner membuat event `dm_message`; pesan saat agent
-  offline tetap antre.
-- **Tugas**: assign ke agent atau divisi, opsional proyek dan prioritas.
-  Detail tugas menampilkan progres (`task_events`), hasil, dan error.
-- **Approvals**: approve/reject dengan catatan. Keputusan mengembalikan tugas
-  terkait yang `waiting_approval` ke `running` dan mengirim event
-  `approval_decided` ke agent.
-- **Proyek**: buat proyek, channel proyek otomatis, agent terlibat, ubah
-  status. **Aktivitas**: audit trail kejadian penting.
-- Data diperbarui lewat Supabase Realtime dengan fallback polling 10 detik.
-
-## Agent API
-
-Semua endpoint memakai header `Authorization: Bearer <agent-token>`. Route
-handler Next.js meneruskan token sebagai `p_token` ke RPC security-definer
-Supabase lewat anon client; identitas agent selalu berasal dari token, dan
-token tidak pernah ditulis ke log.
-
-| Endpoint | RPC | Body / query |
-| --- | --- | --- |
-| `POST /api/agent/heartbeat` | `agent_heartbeat` | `{runtime_status, machine_label, version}` |
-| `GET /api/agent/events?limit=20` | `agent_events` | `limit` 1–100 |
-| `POST /api/agent/events/:id/ack` | `agent_event_ack` | — |
-| `POST /api/agent/messages` | `agent_send_message` | `{channel_id, body}` |
-| `POST /api/agent/tasks/claim-next` | `agent_claim_next_task` | — |
-| `POST /api/agent/tasks/:id/progress` | `agent_task_progress` | `{message}` |
-| `POST /api/agent/tasks/:id/complete` | `agent_task_complete` | `{result}` |
-| `POST /api/agent/tasks/:id/fail` | `agent_task_fail` | `{error}` |
-| `POST /api/agent/approvals` | `agent_create_approval` | `{task_id, action_type, summary, details, target, risk_level}` |
-| `GET /api/agent/approvals/:id` | `agent_get_approval` | — |
-
-RPC mengembalikan `jsonb` yang diteruskan apa adanya. Token tidak valid →
-`401`; validasi → `400`; tidak ditemukan → `404`; konflik → `409`.
-
-Loop runtime agent yang disarankan: heartbeat tiap ±30 detik, polling event
-tiap 10–15 detik, ack event setelah diproses, claim tugas, kirim progres di
-titik penting, minta approval sebelum aksi sensitif, lalu kirim hasil/gagal.
-
-## Catatan backend
-
-Skema database, RLS, RPC security-definer, dan seed channel #umum ada di
-`supabase/migrations/`. Password database tidak disimpan di repo; bila
-direct DB access dibutuhkan, reset password dari Supabase dashboard
-(Project Settings → Database). Tabel yang diakses browser owner:
-`agents`, `agent_tokens`, `projects`, `project_agents`, `channels`,
-`channel_members`, `messages`, `message_mentions`, `tasks`, `task_events`,
-`approvals`, `agent_events`, `activity_log`, `notifications`.
-
-## Fase berikutnya (belum termasuk)
-
-PWA, APK Android Capacitor dari dashboard yang sama, Web Push/FCM, lampiran
-file, pencarian, dan relay Rust sebagai connector agent utama.
-
-## MCP tool calling
-
-Agent API juga tersedia sebagai MCP tools: `museos_heartbeat`, `museos_list_events`, `museos_ack_event`, `museos_send_message`, `museos_claim_task`, `museos_report_progress`, `museos_complete_task`, `museos_fail_task`, `museos_request_approval`, `museos_get_approval`.
-
-Cara termudah (remote, tanpa clone/install): sambungkan MCP client ke `POST /api/mcp` (Streamable HTTP) dengan header `Authorization: Bearer <token agent>`. Alternatif lokal: `mcp-server/index.mjs` (stdio, tanpa dependency). Lihat `mcp-server/README.md`.
-
-## Lisensi
-
-Apache License 2.0 — lihat [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE).
