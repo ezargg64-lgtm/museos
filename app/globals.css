@@ -1426,10 +1426,8 @@ body {
 }
 .btn.primary { background: var(--accent); }
 .chip { transition: transform var(--dur-mid) var(--ease-spring), background var(--dur-mid) var(--ease-out), color var(--dur-mid) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .chip:hover { transform: translateY(-1px); background: rgba(255,255,255,0.16); color: var(--paper); } .chip.active:hover { background: var(--paper); color: var(--ink); } }
 .row, .channel-item, .timeline-item { transition: background var(--dur-mid) var(--ease-out), transform var(--dur-mid) var(--ease-out); }
 button.row:hover, .channel-item:hover { background: rgba(255,255,255,0.06); }
-@media (hover: hover) and (pointer: fine) { button.row:hover { transform: translateX(3px); } }
 .channel-item { border-radius: 14px; margin: 2px 8px; width: calc(100% - 16px); }
 .channel-item.active { background: rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 var(--glass-rim); }
 .tag { border-radius: 999px; padding: 3px 11px; }
@@ -1442,7 +1440,12 @@ button.row:hover, .channel-item:hover { background: rgba(255,255,255,0.06); }
 .agent-card .agent-meta { font-size: 12.5px; }
 .count-strip { border-radius: var(--radius); }
 .count-cell { transition: background var(--dur-mid) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .count-cell:hover { background: rgba(255,255,255,0.06); } }
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { transform: translateY(-1px); background: rgba(255,255,255,0.16); color: var(--paper); }
+  .chip.active:hover { background: var(--paper); color: var(--ink); }
+  button.row:hover { transform: translateX(3px); }
+  .count-cell:hover { background: rgba(255,255,255,0.06); }
+}
 
 /* floating glass sidebar + sliding nav pill */
 @media (min-width: 861px) {

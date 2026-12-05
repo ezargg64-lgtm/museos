@@ -1,7 +1,10 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, getAnonServerClient } from "./supabase";
+import { decryptApiKey, isPrivateHost } from "./security.mjs";
+
+export { decryptApiKey, encryptApiKey, validateBaseUrl } from "./security.mjs";
 
 /**
  * Provider API-key agents (server-only).
@@ -35,12 +38,6 @@ export const SETUP_MESSAGE =
   "(string acak minimal 32 karakter) di Vercel, lalu redeploy. " +
   "API key tidak akan disimpan sebelum secret ini ada.";
 
-function aesKey(secret: string): Buffer {
-  return createHash("sha256")
-    .update(`museos-provider-key-v1:${secret}`)
-    .digest();
-}
-
 /** Internal RPC secret derived from the encryption secret. Its hash is
  * registered in the DB by the owner flow; the value never leaves server. */
 export function internalSecret(secret: string): string {
@@ -53,98 +50,17 @@ export function internalSecretHash(secret: string): string {
   return createHash("sha256").update(internalSecret(secret)).digest("hex");
 }
 
-const AAD = Buffer.from("museos-provider-key-v1");
-
-export function encryptApiKey(plaintext: string, secret: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", aesKey(secret), iv);
-  cipher.setAAD(AAD);
-  const ct = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return ["v1", iv, tag, ct]
-    .map((p) => (typeof p === "string" ? p : p.toString("base64url")))
-    .join(".");
-}
-
-export function decryptApiKey(payload: string, secret: string): string {
-  const parts = payload.split(".");
-  if (parts.length !== 4 || parts[0] !== "v1") {
-    throw new Error("Format kunci tersimpan tidak dikenal.");
-  }
-  const [, ivB64, tagB64, ctB64] = parts;
-  if (Buffer.from(ivB64, "base64url").length !== 12 ||
-      Buffer.from(tagB64, "base64url").length !== 16) {
-    throw new Error("Format kunci tersimpan tidak dikenal.");
-  }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    aesKey(secret),
-    Buffer.from(ivB64, "base64url"),
-  );
-  decipher.setAAD(AAD);
-  decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(ctB64, "base64url")),
-    decipher.final(),
-  ]).toString("utf8");
-}
-
 /* ---------------- provider URL safety ---------------- */
-
-const PRIVATE_HOST =
-  /^(localhost|.*\.local|.*\.internal)$/i;
-
-function isPrivateIp(rawHost: string): boolean {
-  const host = rawHost.replace(/^\[|\]$/g, "").toLowerCase();
-  const mapped = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
-  if (mapped) return isPrivateIp(mapped[1]);
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return host === "::1" || host === "::" ||
-    host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd");
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  return (
-    a === 10 || a === 127 || a === 0 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    a >= 224
-  );
-}
-
-/** Validate an owner-supplied OpenAI-compatible base URL. HTTPS only and
- * no private/loopback targets in production (SSRF guard). Loopback HTTP
- * is allowed outside production so a local mock can be used in tests. */
-export function validateBaseUrl(raw: string): { url?: string; error?: string } {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw.trim());
-  } catch {
-    return { error: "Base URL tidak valid." };
-  }
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1";
-  if (parsed.protocol !== "https:" && !(loopback && process.env.NODE_ENV !== "production")) {
-    return { error: "Base URL harus https." };
-  }
-  if (parsed.username || parsed.password) {
-    return { error: "Base URL tidak boleh berisi kredensial." };
-  }
-  if (process.env.NODE_ENV === "production" && (PRIVATE_HOST.test(host) || isPrivateIp(host))) {
-    return { error: "Base URL tidak boleh menunjuk alamat privat/loopback." };
-  }
-  const url = parsed.toString().replace(/\/+$/, "");
-  return { url };
-}
 
 /** Resolve the provider host and reject private targets (rebinding). */
 export async function assertPublicHost(baseUrl: string): Promise<void> {
   if (process.env.NODE_ENV !== "production") return;
   const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, "");
-  if (isPrivateIp(host) || PRIVATE_HOST.test(host)) {
+  if (isPrivateHost(host)) {
     throw new Error("Base URL provider menunjuk alamat privat.");
   }
   const records = await lookup(host, { all: true });
-  if (!records.length || records.some((r) => isPrivateIp(r.address))) {
+  if (!records.length || records.some((r) => isPrivateHost(r.address))) {
     throw new Error("Base URL provider menunjuk alamat privat.");
   }
 }

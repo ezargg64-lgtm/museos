@@ -49,15 +49,17 @@ export default function ChatView({ ctx }: { ctx: any }) {
       ? agents.find((a: Agent) => a.id === selected.dm_agent_id)
       : undefined;
 
+  const lastMessageId = threadMessages[threadMessages.length - 1]?.id;
   useEffect(() => {
+    // Autoscroll on channel switch / new message, not when older
+    // pages are prepended.
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [selected?.id, threadMessages.length]);
+  }, [selected?.id, lastMessageId]);
 
   function lastPreview(channelId: string): string {
-    const list = messages.filter((m: Message) => m.channel_id === channelId);
-    if (!list.length) return "Belum ada pesan";
-    const last = list[list.length - 1];
+    const last: Message | undefined = ctx.messagePreviews?.[channelId];
+    if (!last) return "Belum ada pesan";
     const sender =
       last.sender_type === "owner"
         ? "Kamu"
@@ -213,6 +215,19 @@ export default function ChatView({ ctx }: { ctx: any }) {
                 </div>
 
                 <div className="messages" ref={scrollRef} role="log" aria-live="polite" aria-label="Isi percakapan">
+                  {ctx.hasOlderMessages && ctx.messagesChannelId === selected.id ? (
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      style={{ alignSelf: "center" }}
+                      onClick={() => void ctx.loadOlderMessages()}
+                      disabled={ctx.loadingOlderMessages}
+                    >
+                      {ctx.loadingOlderMessages
+                        ? "Memuat…"
+                        : "Muat pesan lama"}
+                    </button>
+                  ) : null}
                   {threadMessages.length === 0 ? (
                     <p className="row-meta">
                       Belum ada pesan di ruang ini. Kirim pesan pertama di

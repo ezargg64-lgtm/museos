@@ -683,6 +683,13 @@ const NAV: { view: View; label: string; icon: any }[] = [
   { view: "providers", label: "Provider", icon: KeyRound },
 ];
 
+function byTime(a: Message, b: Message): number {
+  return (
+    Date.parse(a.created_at) - Date.parse(b.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 export default function Dashboard() {
   const supabase = useMemo(() => getSupabase(), []);
   const [authLoading, setAuthLoading] = useState(true);
@@ -703,6 +710,14 @@ export default function Dashboard() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [members, setMembers] = useState<ChannelMember[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [messagePreviews, setMessagePreviews] = useState<
+    Record<string, Message>
+  >({});
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [messagesChannelId, setMessagesChannelId] = useState<string | null>(
+    null,
+  );
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskEvents, setTaskEvents] = useState<TaskEvent[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -761,9 +776,118 @@ export default function Dashboard() {
     };
   }, [supabase]);
 
+  const selectedChannelRef = useRef<string | null>(null);
+  selectedChannelRef.current = selectedChannelId;
+  const messagesChannelRef = useRef<string | null>(null);
+  const messagesRequestRef = useRef(0);
+  const reloadPromiseRef = useRef<Promise<void> | null>(null);
+  const reloadQueued = useRef(false);
+
+  /* fetch with owner JWT; null when session is gone */
+  const authedFetch = useCallback(
+    async (path: string, init: RequestInit = {}) => {
+      if (!supabase) return null;
+      const { data } = await supabase.auth.getSession();
+      const jwt = data.session?.access_token;
+      if (!jwt) return null;
+      return fetch(path, {
+        ...init,
+        headers: {
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          Authorization: `Bearer ${jwt}`,
+        },
+      });
+    },
+    [supabase],
+  );
+
+  const PAGE = 100;
+  /* latest page for one channel; merges so loaded older pages survive */
+  const loadChannelMessages = useCallback(
+    async (channelId: string) => {
+      if (!supabase) return;
+      const request = ++messagesRequestRef.current;
+      const switching = messagesChannelRef.current !== channelId;
+      if (switching) {
+        messagesChannelRef.current = channelId;
+        setMessagesChannelId(channelId);
+        setHasOlderMessages(false);
+        setLoadingOlderMessages(false);
+      }
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("channel_id", channelId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(PAGE);
+      if (error || !data || request !== messagesRequestRef.current) return;
+      const page = (data as Message[]).slice().sort(byTime);
+      setMessages((prev) => {
+        const keep = switching
+          ? []
+          : prev.filter((m) => m.channel_id === channelId);
+        const byId = new Map(keep.map((m) => [m.id, m]));
+        for (const m of page) byId.set(m.id, m);
+        return [...byId.values()].sort(byTime);
+      });
+      if (switching) setHasOlderMessages(page.length === PAGE);
+      else if (page.length < PAGE) setHasOlderMessages(false);
+      const last = page[page.length - 1];
+      if (last)
+        setMessagePreviews((prev) => ({ ...prev, [channelId]: last }));
+    },
+    [supabase],
+  );
+
+  const loadOlderMessages = useCallback(async () => {
+    const channelId = messagesChannelRef.current;
+    if (!supabase || !channelId || loadingOlderMessages) return;
+    const oldest = messages
+      .filter((m) => m.channel_id === channelId)
+      .sort(byTime)[0];
+    if (!oldest) return;
+    const session = messagesRequestRef.current;
+    setLoadingOlderMessages(true);
+    try {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("channel_id", channelId)
+        .or(
+          `created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`,
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(PAGE);
+      if (
+        error ||
+        !data ||
+        session !== messagesRequestRef.current ||
+        messagesChannelRef.current !== channelId
+      )
+        return;
+      const page = (data as Message[]).slice().sort(byTime);
+      setHasOlderMessages(page.length === PAGE);
+      setMessages((prev) => {
+        const byId = new Map(prev.map((m) => [m.id, m]));
+        for (const m of page) byId.set(m.id, m);
+        return [...byId.values()].sort(byTime);
+      });
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [supabase, messages, loadingOlderMessages]);
+
   /* data loading */
-  const reload = useCallback(async () => {
-    if (!supabase) return;
+  const reload = useCallback((): Promise<void> => {
+    if (!supabase) return Promise.resolve();
+    if (reloadPromiseRef.current) {
+      reloadQueued.current = true;
+      return reloadPromiseRef.current;
+    }
+    const run = (async () => {
+    try {
     const results = await Promise.all([
       supabase.from("agents").select("*").order("created_at"),
       supabase
@@ -776,11 +900,6 @@ export default function Dashboard() {
         .order("created_at", { ascending: false }),
       supabase.from("channels").select("*").order("created_at"),
       supabase.from("channel_members").select("*"),
-      supabase
-        .from("messages")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(500),
       supabase
         .from("tasks")
         .select("*")
@@ -811,7 +930,6 @@ export default function Dashboard() {
       invitesRes,
       channelsRes,
       membersRes,
-      messagesRes,
       tasksRes,
       taskEventsRes,
       approvalsRes,
@@ -834,8 +952,31 @@ export default function Dashboard() {
     if (!channelsRes.error) setChannels((channelsRes.data ?? []) as Channel[]);
     if (!membersRes.error)
       setMembers((membersRes.data ?? []) as ChannelMember[]);
-    if (!messagesRes.error)
-      setMessages(((messagesRes.data ?? []) as Message[]).slice().reverse());
+    // Messages load per channel (latest page + previews), not globally.
+    if (!channelsRes.error) {
+      const chans = (channelsRes.data ?? []) as Channel[];
+      const previews = await Promise.all(
+        chans.map((c) =>
+          supabase
+            .from("messages")
+            .select("*")
+            .eq("channel_id", c.id)
+            .order("created_at", { ascending: false })
+            .limit(1),
+        ),
+      );
+      const previewMap: Record<string, Message> = {};
+      previews.forEach((r, i) => {
+        const last = (r.data?.[0] ?? null) as Message | null;
+        if (last) previewMap[chans[i].id] = last;
+      });
+      setMessagePreviews((prev) => ({ ...prev, ...previewMap }));
+      const active =
+        chans.find((c) => c.id === selectedChannelRef.current) ??
+        chans.find((c) => c.type === "general") ??
+        chans[0];
+      if (active) await loadChannelMessages(active.id);
+    }
     if (!tasksRes.error) setTasks((tasksRes.data ?? []) as Task[]);
     if (!taskEventsRes.error)
       setTaskEvents((taskEventsRes.data ?? []) as TaskEvent[]);
@@ -850,12 +991,8 @@ export default function Dashboard() {
       setModelConfigs((modelConfigsRes.data ?? []) as AgentModelConfig[]);
     // Providers come from the server API (masked metadata only).
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const jwt = sessionData.session?.access_token;
-      if (jwt) {
-        const res = await fetch("/api/providers", {
-          headers: { Authorization: `Bearer ${jwt}` },
-        });
+      const res = await authedFetch("/api/providers");
+      if (res) {
         const json = await res.json().catch(() => null);
         if (res.ok && json) {
           setProviders((json.providers ?? []) as ProviderConnection[]);
@@ -874,7 +1011,17 @@ export default function Dashboard() {
       setProvidersError("Gagal memuat provider dari server.");
     }
     setLoading(false);
-  }, [supabase]);
+    } finally {
+      reloadPromiseRef.current = null;
+      if (reloadQueued.current) {
+        reloadQueued.current = false;
+        await reloadRef.current();
+      }
+    }
+    })();
+    reloadPromiseRef.current = run;
+    return run;
+  }, [supabase, authedFetch, loadChannelMessages]);
 
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
@@ -882,7 +1029,8 @@ export default function Dashboard() {
   useEffect(() => {
     if (!supabase || !allowed) return;
     void reloadRef.current();
-    const poll = setInterval(() => void reloadRef.current(), 10_000);
+    // Realtime is primary; poll is only a 60s fallback.
+    const poll = setInterval(() => void reloadRef.current(), 60_000);
     const tick = setInterval(() => setNow(Date.now()), 15_000);
     let debounce: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
@@ -903,6 +1051,13 @@ export default function Dashboard() {
       void supabase.removeChannel(channel);
     };
   }, [supabase, allowed]);
+
+  /* load latest page when the selected channel changes */
+  useEffect(() => {
+    if (!supabase || !allowed || !selectedChannelId) return;
+    if (messagesChannelRef.current === selectedChannelId) return;
+    void loadChannelMessages(selectedChannelId);
+  }, [supabase, allowed, selectedChannelId, loadChannelMessages]);
 
   /* helpers */
   const logActivity = useCallback(
@@ -1327,17 +1482,11 @@ export default function Dashboard() {
         // Model-backed agents reply server-side; don't block the composer.
         void (async () => {
           try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            const jwt = sessionData.session?.access_token;
-            if (!jwt) return;
-            const res = await fetch("/api/providers/reply", {
+            const res = await authedFetch("/api/providers/reply", {
               method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${jwt}`,
-              },
               body: JSON.stringify({ message_id: message.id }),
             });
+            if (!res) return;
             if (!res.ok) {
               const json = await res.json().catch(() => null);
               // 503 = provider env not set up yet; only surface when a
@@ -1618,17 +1767,11 @@ export default function Dashboard() {
         setBusy("provider");
         setActionError(null);
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const jwt = sessionData.session?.access_token;
-          if (!jwt) return { error: "Sesi login habis. Login lagi." };
-          const res = await fetch("/api/providers", {
+          const res = await authedFetch("/api/providers", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${jwt}`,
-            },
             body: JSON.stringify(form),
           });
+          if (!res) return { error: "Sesi login habis. Login lagi." };
           const json = await res.json().catch(() => null);
           if (!res.ok) {
             return { error: json?.error ?? "Gagal menyimpan provider." };
@@ -1648,13 +1791,11 @@ export default function Dashboard() {
         setBusy("provider");
         setActionError(null);
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const jwt = sessionData.session?.access_token;
-          if (!jwt) return;
-          const res = await fetch(
+          const res = await authedFetch(
             `/api/providers?id=${encodeURIComponent(provider.id)}`,
-            { method: "DELETE", headers: { Authorization: `Bearer ${jwt}` } },
+            { method: "DELETE" },
           );
+          if (!res) return;
           const json = await res.json().catch(() => null);
           if (!res.ok) {
             setActionError(json?.error ?? "Gagal menghapus provider.");
@@ -1722,7 +1863,7 @@ export default function Dashboard() {
         await reloadRef.current();
       },
     }),
-    [supabase, agents, channels, tasks, modelConfigs, logActivity, pushAgentEvent],
+    [supabase, agents, channels, tasks, modelConfigs, logActivity, pushAgentEvent, authedFetch],
   );
 
   const pendingCount = approvals.filter((a) => a.status === "pending").length;
@@ -1734,6 +1875,11 @@ export default function Dashboard() {
     channels,
     members,
     messages,
+    messagePreviews,
+    hasOlderMessages,
+    messagesChannelId,
+    loadingOlderMessages,
+    loadOlderMessages,
     tasks,
     taskEvents,
     approvals,

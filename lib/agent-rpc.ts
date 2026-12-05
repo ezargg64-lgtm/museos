@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAnonServerClient } from "./supabase";
+import { mapRpcError, parseBearer } from "./security.mjs";
 
 /**
  * Proxy helper for the agent API.
@@ -10,10 +11,7 @@ import { getAnonServerClient } from "./supabase";
  */
 
 export function bearerToken(req: NextRequest): string | null {
-  const header = req.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  const token = match?.[1]?.trim();
-  return token ? token : null;
+  return parseBearer(req.headers.get("authorization"));
 }
 
 export async function readJsonBody(
@@ -34,31 +32,6 @@ export async function readJsonBody(
 
 function errorResponse(status: number, message: string): NextResponse {
   return NextResponse.json({ ok: false, error: message }, { status });
-}
-
-function mapRpcError(message: string): { status: number; message: string } {
-  const m = message.toLowerCase();
-  if (
-    m.includes("invalid token") ||
-    m.includes("unauthorized") ||
-    m.includes("token") ||
-    m.includes("inactive") ||
-    m.includes("revoked")
-  ) {
-    return { status: 401, message: "Token agent tidak valid." };
-  }
-  if (m.includes("not found") || m.includes("tidak ditemukan")) {
-    return { status: 404, message };
-  }
-  if (
-    m.includes("conflict") ||
-    m.includes("already") ||
-    m.includes("duplicate") ||
-    m.includes("sudah")
-  ) {
-    return { status: 409, message };
-  }
-  return { status: 400, message };
 }
 
 export async function callAgentRpc(
