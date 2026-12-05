@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { asString, bearerToken } from "@/lib/agent-rpc";
 import { originOf } from "@/lib/oauth";
 import { getAnonServerClient } from "@/lib/supabase";
+import { triggerAutoReplies } from "@/lib/providers";
+
+export const maxDuration = 60;
 
 /**
  * Remote MCP endpoint (Streamable HTTP, JSON responses).
@@ -312,6 +315,10 @@ export async function POST(req: NextRequest) {
         content: [{ type: "text", text: error.message ?? "RPC error" }],
         isError: true,
       });
+    }
+    if (tool.name === "museos_send_message") {
+      const messageId = (data as { id?: string } | null)?.id;
+      if (messageId) await triggerAutoReplies(messageId);
     }
     return rpcResult(id, {
       content: [{ type: "text", text: JSON.stringify(data ?? null, null, 2) }],

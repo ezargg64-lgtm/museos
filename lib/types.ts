@@ -141,6 +141,25 @@ export type AgentPresence =
   | "offline"
   | "inactive";
 
+export interface ProviderConnection {
+  id: string;
+  name: string;
+  kind: "gemini" | "openai_compatible";
+  base_url: string | null;
+  key_last4: string;
+  created_at: string;
+}
+
+export interface AgentModelConfig {
+  agent_id: string;
+  provider_id: string | null;
+  model: string | null;
+  system_prompt: string | null;
+  auto_reply: boolean;
+  created_at?: string;
+  updated_at?: string | null;
+}
+
 export type View =
   | "home"
   | "chat"
@@ -148,4 +167,5 @@ export type View =
   | "tasks"
   | "projects"
   | "approvals"
-  | "activity";
+  | "activity"
+  | "providers";

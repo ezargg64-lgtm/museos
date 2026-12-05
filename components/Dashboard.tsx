@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  KeyRound,
 } from "lucide-react";
 import { getSupabase, isConfigured, OWNER_ALLOWLIST } from "@/lib/supabase";
 import type {
@@ -25,7 +26,9 @@ import type {
   ChannelMember,
   Message,
   OAuthInviteMeta,
+  AgentModelConfig,
   Project,
+  ProviderConnection,
   ProjectAgent,
   Task,
   TaskEvent,
@@ -46,6 +49,7 @@ import TasksView from "./TasksView";
 import ApprovalsView from "./ApprovalsView";
 import ProjectsView from "./ProjectsView";
 import ActivityView, { activityActor } from "./ActivityView";
+import ProvidersView from "./ProvidersView";
 import { EmptyState, Notice, PresenceStatus, TaskStatus } from "./ui";
 import AgentAvatar from "./AgentAvatar";
 
@@ -663,6 +667,7 @@ const NAV: { view: View; label: string; icon: any }[] = [
   { view: "projects", label: "Proyek", icon: FolderKanban },
   { view: "approvals", label: "Approval", icon: ShieldCheck },
   { view: "activity", label: "Aktivitas", icon: ActivityIcon },
+  { view: "providers", label: "Provider", icon: KeyRound },
 ];
 
 export default function Dashboard() {
@@ -690,6 +695,10 @@ export default function Dashboard() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectAgents, setProjectAgents] = useState<ProjectAgent[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [providers, setProviders] = useState<ProviderConnection[]>([]);
+  const [providersConfigured, setProvidersConfigured] = useState<boolean | null>(null);
+  const [providersError, setProvidersError] = useState<string | null>(null);
+  const [modelConfigs, setModelConfigs] = useState<AgentModelConfig[]>([]);
 
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -780,6 +789,7 @@ export default function Dashboard() {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(100),
+      supabase.from("agent_model_configs").select("*"),
     ]);
     const [
       agentsRes,
@@ -794,6 +804,7 @@ export default function Dashboard() {
       projectsRes,
       projectAgentsRes,
       activityRes,
+      modelConfigsRes,
     ] = results;
     const firstError = results.find((r) => r.error)?.error;
     setLoadError(
@@ -821,6 +832,33 @@ export default function Dashboard() {
       setProjectAgents((projectAgentsRes.data ?? []) as ProjectAgent[]);
     if (!activityRes.error)
       setActivity((activityRes.data ?? []) as ActivityItem[]);
+    if (!modelConfigsRes.error)
+      setModelConfigs((modelConfigsRes.data ?? []) as AgentModelConfig[]);
+    // Providers come from the server API (masked metadata only).
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData.session?.access_token;
+      if (jwt) {
+        const res = await fetch("/api/providers", {
+          headers: { Authorization: `Bearer ${jwt}` },
+        });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json) {
+          setProviders((json.providers ?? []) as ProviderConnection[]);
+          setProvidersConfigured(json.configured !== false);
+          setProvidersError(null);
+        } else {
+          setProvidersError(
+            json?.error ?? "Gagal memuat provider dari server.",
+          );
+          if (json && typeof json.configured === "boolean") {
+            setProvidersConfigured(json.configured);
+          }
+        }
+      }
+    } catch {
+      setProvidersError("Gagal memuat provider dari server.");
+    }
     setLoading(false);
   }, [supabase]);
 
@@ -1272,6 +1310,44 @@ export default function Dashboard() {
           );
         }
         await reloadRef.current();
+        // Model-backed agents reply server-side; don't block the composer.
+        void (async () => {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const jwt = sessionData.session?.access_token;
+            if (!jwt) return;
+            const res = await fetch("/api/providers/reply", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${jwt}`,
+              },
+              body: JSON.stringify({ message_id: message.id }),
+            });
+            if (!res.ok) {
+              const json = await res.json().catch(() => null);
+              // 503 = provider env not set up yet; only surface when a
+              // configured agent was actually mentioned or DM'd.
+              const mentionedConfigured = agents.some(
+                (a) =>
+                  a.is_active &&
+                  (body.toLowerCase().includes(`@${a.slug}`) ||
+                    channel.dm_agent_id === a.id) &&
+                  modelConfigs.some(
+                    (c) => c.agent_id === a.id && c.auto_reply,
+                  ),
+              );
+              if (mentionedConfigured) {
+                setActionError(
+                  json?.error ?? "Auto-reply agent gagal dipicu.",
+                );
+              }
+            }
+            await reloadRef.current();
+          } catch {
+            /* reply failures surface as system messages in chat */
+          }
+        })();
         return {};
       },
 
@@ -1523,6 +1599,96 @@ export default function Dashboard() {
         }
       },
 
+      async addProvider(form: any) {
+        if (!supabase) return { error: "Supabase belum terkonfigurasi." };
+        setBusy("provider");
+        setActionError(null);
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const jwt = sessionData.session?.access_token;
+          if (!jwt) return { error: "Sesi login habis. Login lagi." };
+          const res = await fetch("/api/providers", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${jwt}`,
+            },
+            body: JSON.stringify(form),
+          });
+          const json = await res.json().catch(() => null);
+          if (!res.ok) {
+            return { error: json?.error ?? "Gagal menyimpan provider." };
+          }
+          setFlash("Provider terhubung. Pilih provider ini di detail agent.");
+          await reloadRef.current();
+          return {};
+        } catch {
+          return { error: "Gagal menghubungi server MuseOS." };
+        } finally {
+          setBusy(null);
+        }
+      },
+
+      async deleteProvider(provider: ProviderConnection) {
+        if (!supabase) return;
+        setBusy("provider");
+        setActionError(null);
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const jwt = sessionData.session?.access_token;
+          if (!jwt) return;
+          const res = await fetch(
+            `/api/providers?id=${encodeURIComponent(provider.id)}`,
+            { method: "DELETE", headers: { Authorization: `Bearer ${jwt}` } },
+          );
+          const json = await res.json().catch(() => null);
+          if (!res.ok) {
+            setActionError(json?.error ?? "Gagal menghapus provider.");
+            return;
+          }
+          setFlash(`Provider ${provider.name} dihapus.`);
+          await reloadRef.current();
+        } catch {
+          setActionError("Gagal menghubungi server MuseOS.");
+        } finally {
+          setBusy(null);
+        }
+      },
+
+      async saveModelConfig(agent: Agent, form: any) {
+        if (!supabase) return { error: "Supabase belum terkonfigurasi." };
+        setBusy("model-config");
+        setActionError(null);
+        try {
+          const { error } = await supabase
+            .from("agent_model_configs")
+            .upsert(
+              {
+                agent_id: agent.id,
+                provider_id: form.provider_id || null,
+                model: form.model?.trim() || null,
+                system_prompt: form.system_prompt?.trim() || null,
+                auto_reply: Boolean(form.auto_reply),
+              },
+              { onConflict: "agent_id" },
+            );
+          if (error) return { error: `Gagal menyimpan model agent: ${error.message}` };
+          await logActivity(
+            "agent_model_configured",
+            `Model agent ${agent.name} ${form.auto_reply ? "diaktifkan (auto-reply)" : "disimpan"}`,
+            "agent",
+            agent.id,
+          );
+          setFlash(`Konfigurasi model ${agent.name} disimpan.`);
+          await reloadRef.current();
+          return {};
+        } catch {
+          return { error: "Gagal menghubungi server MuseOS." };
+        } finally {
+          setBusy(null);
+        }
+      },
+
       async updateProjectStatus(project: Project, status: string) {
         if (!supabase) return;
         const { error } = await supabase
@@ -1542,7 +1708,7 @@ export default function Dashboard() {
         await reloadRef.current();
       },
     }),
-    [supabase, agents, channels, tasks, logActivity, pushAgentEvent],
+    [supabase, agents, channels, tasks, modelConfigs, logActivity, pushAgentEvent],
   );
 
   const pendingCount = approvals.filter((a) => a.status === "pending").length;
@@ -1560,6 +1726,10 @@ export default function Dashboard() {
     projects,
     projectAgents,
     activity,
+    providers,
+    providersConfigured,
+    providersError,
+    modelConfigs,
     now,
     busy,
     actions,
@@ -1624,7 +1794,7 @@ export default function Dashboard() {
     { view: "tasks", label: "Tugas", icon: ListChecks },
     { view: "approvals", label: "Approval", icon: ShieldCheck },
   ];
-  const moreActive = ["agents", "projects", "activity"].includes(view);
+  const moreActive = ["agents", "projects", "activity", "providers"].includes(view);
   const activeBottomIdx =
     moreActive || moreOpen
       ? 4
@@ -1740,6 +1910,8 @@ export default function Dashboard() {
           <ProjectsView ctx={ctx} />
         ) : view === "approvals" ? (
           <ApprovalsView ctx={ctx} />
+        ) : view === "providers" ? (
+          <ProvidersView ctx={ctx} />
         ) : (
           <ActivityView ctx={ctx} />
         )}
@@ -1754,7 +1926,7 @@ export default function Dashboard() {
         />
         <div className="more-menu" role="navigation" aria-label="Menu lainnya">
           {NAV.filter((i) =>
-            ["agents", "projects", "activity"].includes(i.view),
+            ["agents", "projects", "activity", "providers"].includes(i.view),
           ).map((item) => {
             const Icon = item.icon;
             return (

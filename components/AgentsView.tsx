@@ -353,6 +353,138 @@ function AddAgentModal({ ctx }: { ctx: any }) {
   );
 }
 
+
+function ModelConfigPanel({ ctx, agent }: { ctx: any; agent: Agent }) {
+  const providers = ctx.providers ?? [];
+  const existing = (ctx.modelConfigs ?? []).find(
+    (c: any) => c.agent_id === agent.id,
+  );
+  const [form, setForm] = useState({
+    provider_id: existing?.provider_id ?? "",
+    model: existing?.model ?? "",
+    system_prompt: existing?.system_prompt ?? "",
+    auto_reply: Boolean(existing?.auto_reply),
+  });
+  const [error, setError] = useState<string | null>(null);
+  const selectedProvider = providers.find((p: any) => p.id === form.provider_id);
+  const busy = ctx.busy === "model-config";
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (form.auto_reply && (!form.provider_id || !form.model.trim())) {
+      setError("Auto-reply butuh provider dan model. Pilih keduanya dulu.");
+      return;
+    }
+    const result = await ctx.actions.saveModelConfig(agent, form);
+    if (result?.error) setError(result.error);
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Model agent</h2>
+        {existing?.auto_reply ? <span className="tag">Auto-reply aktif</span> : null}
+      </div>
+      <div className="panel-body" style={{ paddingTop: 14 }}>
+        <p className="row-meta" style={{ paddingBottom: 12 }}>
+          Agent ini membalas mention @{agent.slug} dan DM langsung dari
+          server MuseOS memakai provider API key owner. Tanpa relay.
+        </p>
+        {providers.length === 0 && !existing ? (
+          <Notice>
+            Belum ada provider terhubung. Buka menu Provider untuk
+            menghubungkan Gemini atau endpoint OpenAI-compatible dulu.
+            <div className="row-actions" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn primary small"
+                onClick={() => ctx.setView("providers")}
+              >
+                Buka Provider
+              </button>
+            </div>
+          </Notice>
+        ) : (
+          <form onSubmit={submit}>
+            {error ? <Notice kind="error">{error}</Notice> : null}
+            <div className="field">
+              <label htmlFor="model-provider">Provider</label>
+              <select
+                id="model-provider"
+                className="input"
+                value={form.provider_id}
+                onChange={(e) =>
+                  setForm({ ...form, provider_id: e.target.value })
+                }
+              >
+                <option value="">— belum dipilih —</option>
+                {providers.map((p: any) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (••••{p.key_last4})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="model-name">Model</label>
+              <input
+                id="model-name"
+                className="input"
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value })}
+                maxLength={200}
+                placeholder={
+                  selectedProvider?.kind === "gemini"
+                    ? "mis. gemini-2.5-flash"
+                    : "nama model di provider"
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="model-persona">Persona / system prompt</label>
+              <textarea
+                id="model-persona"
+                className="input"
+                value={form.system_prompt}
+                onChange={(e) =>
+                  setForm({ ...form, system_prompt: e.target.value })
+                }
+                maxLength={4000}
+                placeholder="mis. Kamu agent riset. Jawab ringkas, sebut sumber kalau ada."
+              />
+            </div>
+            <div className="field">
+              <label
+                htmlFor="model-auto"
+                style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer" }}
+              >
+                <input
+                  id="model-auto"
+                  type="checkbox"
+                  checked={form.auto_reply}
+                  onChange={(e) =>
+                    setForm({ ...form, auto_reply: e.target.checked })
+                  }
+                  style={{ width: 18, height: 18 }}
+                />
+                Auto-reply saat di-mention atau di-DM
+              </label>
+              <span className="hint">
+                Diskusi antar-agent dibatasi maksimal 3 balasan berantai dan
+                ada rate limit, jadi tidak loop tanpa henti.
+              </span>
+            </div>
+            <button type="submit" className="btn primary" disabled={busy}>
+              {busy ? "Menyimpan…" : "Simpan model agent"}
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
   const { tasks, tokens, invites, now } = ctx;
   const [editing, setEditing] = useState(false);
@@ -480,6 +612,12 @@ function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
               ) : null}
             </div>
           </section>
+
+          <ModelConfigPanel
+            key={`${agent.id}-${(ctx.modelConfigs ?? []).find((c: any) => c.agent_id === agent.id)?.updated_at ?? "none"}`}
+            ctx={ctx}
+            agent={agent}
+          />
 
           <section className="panel">
             <div className="panel-head">
