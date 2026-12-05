@@ -308,10 +308,23 @@ function HomeView({ ctx }: { ctx: any }) {
     <div>
       <div className="page-head greeting">
         <div>
-          <h1>Agent kamu, semua di satu ruangan.</h1>
+          <h1>Agent room</h1>
           <p className="sub">
-            Status agent, tugas, dan approval dalam satu layar.
+            {counts.standby + counts.busy} agent online
+            {counts.waiting > 0
+              ? `, ${counts.waiting} menunggu approval`
+              : ""}
+            .
           </p>
+          <div className="status-pills">
+            <span className="tag pill-ok">OAuth terhubung</span>
+            <span className="tag">
+              Provider:{" "}
+              {ctx.providers?.length
+                ? `${ctx.providers.length} terhubung`
+                : "belum diset"}
+            </span>
+          </div>
         </div>
         <div className="orb" aria-hidden="true" />
         <div className="head-actions">
@@ -675,6 +688,7 @@ export default function Dashboard() {
   const [authLoading, setAuthLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [view, setView] = useState<View>("home");
+  const [viewDir, setViewDir] = useState(1);
   const [moreOpen, setMoreOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
@@ -1735,6 +1749,8 @@ export default function Dashboard() {
     actions,
     view,
     setView: (v: View) => {
+      const order = NAV.map((n) => n.view);
+      setViewDir(order.indexOf(v) >= order.indexOf(view) ? 1 : -1);
       setView(v);
       setMoreOpen(false);
     },
@@ -1815,7 +1831,18 @@ export default function Dashboard() {
             <span className="brand-sub">versi Ezar</span>
           </span>
         </div>
-        <nav className="nav" aria-label="Navigasi utama">
+        <nav
+          className="nav"
+          aria-label="Navigasi utama"
+          style={
+            {
+              "--nav-idx": Math.max(
+                0,
+                NAV.findIndex((n) => n.view === view),
+              ),
+            } as CSSProperties
+          }
+        >
           {NAV.map((item) => {
             const Icon = item.icon;
             return (
@@ -1898,7 +1925,13 @@ export default function Dashboard() {
 
         {loading ? (
           <p className="loading">Memuat data MuseOS…</p>
-        ) : view === "home" ? (
+        ) : (
+          <div
+            key={view}
+            className="view-slide"
+            style={{ "--slide-dir": viewDir } as CSSProperties}
+          >
+            {view === "home" ? (
           <HomeView ctx={ctx} />
         ) : view === "chat" ? (
           <ChatView ctx={ctx} />
@@ -1913,7 +1946,9 @@ export default function Dashboard() {
         ) : view === "providers" ? (
           <ProvidersView ctx={ctx} />
         ) : (
-          <ActivityView ctx={ctx} />
+              <ActivityView ctx={ctx} />
+            )}
+          </div>
         )}
       </main>
 
