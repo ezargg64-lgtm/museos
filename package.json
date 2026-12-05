@@ -1,16 +1,16 @@
 {
-  "name": "museos-ezar",
+  "name": "museos",
   "version": "0.1.0",
   "private": true,
   "description": "Single-owner dashboard for running several AI agents: status, chat, tasks, approvals, and an Agent API with MCP tools.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ezargg64-lgtm/museos-ezar.git"
+    "url": "git+https://github.com/ezargg64-lgtm/museos.git"
   },
-  "homepage": "https://github.com/ezargg64-lgtm/museos-ezar#readme",
+  "homepage": "https://github.com/ezargg64-lgtm/museos#readme",
   "bugs": {
-    "url": "https://github.com/ezargg64-lgtm/museos-ezar/issues"
+    "url": "https://github.com/ezargg64-lgtm/museos/issues"
   },
   "scripts": {
     "build": "next build",

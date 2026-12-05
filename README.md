@@ -10,7 +10,7 @@ message them, assign work, and approve sensitive actions from one screen.
 The registry starts empty — agents only appear once you add them and their
 runtime sends its first heartbeat.
 
-[![CI](https://github.com/ezargg64-lgtm/museos-ezar/actions/workflows/ci.yml/badge.svg)](https://github.com/ezargg64-lgtm/museos-ezar/actions/workflows/ci.yml)
+[![CI](https://github.com/ezargg64-lgtm/museos/actions/workflows/ci.yml/badge.svg)](https://github.com/ezargg64-lgtm/museos/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](./LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 

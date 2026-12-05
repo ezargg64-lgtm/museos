@@ -43,7 +43,7 @@ Example MCP client entry:
   "mcpServers": {
     "museos": {
       "command": "node",
-      "args": ["/path/to/museos-ezar/mcp-server/index.mjs"],
+      "args": ["/path/to/museos/mcp-server/index.mjs"],
       "env": { "MUSEOS_ENV_FILE": "/path/to/relay/.env" }
     }
   }
