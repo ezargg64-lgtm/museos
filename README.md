@@ -33,7 +33,7 @@ runtime sends its first heartbeat.
 - [Contributing](#contributing)
 - [License](#license)
 
-**Guides:** [Architecture](docs/architecture.md) · [Self-hosting](docs/self-hosting.md) · [Agent API](docs/agent-api.md) · [Roadmap](docs/roadmap.md) · [Contributor guide](CONTRIBUTING.md)
+**Guides:** [Website](https://getmuseos.vercel.app) · [Architecture](docs/architecture.md) · [Self-hosting](docs/self-hosting.md) · [Agent API](docs/agent-api.md) · [Roadmap](docs/roadmap.md) · [Contributor guide](CONTRIBUTING.md)
 
 ## Why this exists
 
