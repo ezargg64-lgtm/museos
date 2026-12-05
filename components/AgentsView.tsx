@@ -12,6 +12,8 @@ import {
   RefreshCw,
   ShieldOff,
   ListPlus,
+  Link2,
+  Ticket,
 } from "lucide-react";
 import type { Agent } from "@/lib/types";
 import {
@@ -147,6 +149,98 @@ export function TokenOnceModal({ ctx }: { ctx: any }) {
   );
 }
 
+
+export function InviteOnceModal({ ctx }: { ctx: any }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState(false);
+  const info = ctx.inviteOnce;
+  if (!info) return null;
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "";
+  // Code rides in the fragment: fragments are never sent to the server,
+  // so the code stays out of request logs.
+  const connectLink = `${origin}/connect#invite=${info.code}`;
+  const message = [
+    `Hubungkan agent kamu ke MuseOS sebagai ${info.agent.name} (@${info.agent.slug}):`,
+    `1. Buka ${connectLink}`,
+    `2. Tambahkan MCP server ${origin}/api/mcp di aplikasi agent kamu.`,
+    "3. Saat halaman persetujuan MuseOS terbuka, masukkan kode invite dari link di atas, lalu setujui.",
+    `Kode ini sekali pakai dan berlaku sampai ${formatDateTime(info.expiresAt)}. Jangan bagikan ke orang lain.`,
+  ].join("\n");
+
+  async function copy(label: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setCopyError(false);
+    } catch {
+      setCopied(null);
+      setCopyError(true);
+    }
+  }
+
+  return (
+    <Modal
+      title={`Invite OAuth untuk ${info.agent.name}`}
+      sub={`Kode sekali pakai, berlaku sampai ${formatDateTime(info.expiresAt)}. Hanya ditampilkan sekali — di database tersimpan hash-nya. Kirim link ini ke pemilik agent; ia tinggal membuka link, menambahkan MCP server, lalu menyetujui. Tanpa token manual, tanpa relay.`}
+      onClose={() => ctx.setInviteOnce(null)}
+    >
+      {copyError ? (
+        <Notice kind="error">
+          Gagal menyalin otomatis. Salin link di bawah secara manual sebelum
+          menutup jendela ini.
+        </Notice>
+      ) : null}
+      <div className="token-box">
+        <div className="token-value">{connectLink}</div>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => copy("link", connectLink)}
+        >
+          {copied === "link" ? <Check size={16} /> : <Copy size={16} />}
+          {copied === "link" ? "Link tersalin" : "Salin link invite"}
+        </button>
+      </div>
+      <div className="field">
+        <label>Kode invite (kalau diminta manual di halaman persetujuan)</label>
+        <div className="token-box">
+          <div className="token-value">{info.code}</div>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => copy("code", info.code)}
+          >
+            {copied === "code" ? <Check size={16} /> : <Copy size={16} />}
+            {copied === "code" ? "Kode tersalin" : "Salin kode"}
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <label>Pesan siap kirim</label>
+        <pre className="block">{message}</pre>
+      </div>
+      <div className="modal-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => copy("message", message)}
+        >
+          {copied === "message" ? <Check size={16} /> : <Copy size={16} />}
+          {copied === "message" ? "Pesan tersalin" : "Salin pesan"}
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => ctx.setInviteOnce(null)}
+        >
+          Sudah kukirim
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function AddAgentModal({ ctx }: { ctx: any }) {
   const [form, setForm] = useState({
     name: "",
@@ -260,7 +354,7 @@ function AddAgentModal({ ctx }: { ctx: any }) {
 }
 
 function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
-  const { tasks, tokens, now } = ctx;
+  const { tasks, tokens, invites, now } = ctx;
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
     name: agent.name,
@@ -281,6 +375,9 @@ function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
   const activeTokens = myTokens.filter((t: any) => !t.revoked_at);
   const dm = ctx.channels.find(
     (c: any) => c.type === "dm" && c.dm_agent_id === agent.id,
+  );
+  const myInvites = (invites ?? []).filter(
+    (i: any) => i.agent_id === agent.id,
   );
 
   return (
@@ -523,6 +620,85 @@ function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
 
           <section className="panel">
             <div className="panel-head">
+              <h2>Undang via OAuth</h2>
+            </div>
+            <div className="panel-body">
+              <p className="row-meta" style={{ padding: "12px 0" }}>
+                Buat link invite sekali pakai (24 jam) terikat ke agent ini.
+                Pemilik agent tinggal membuka link, menambahkan MCP server
+                MuseOS, lalu menyetujui — tanpa login owner, token manual,
+                atau relay.
+              </p>
+              {myInvites.slice(0, 5).map((invite: any) => {
+                const expired =
+                  !invite.used_at &&
+                  !invite.revoked_at &&
+                  new Date(invite.expires_at).getTime() <= now;
+                const status = invite.used_at
+                  ? "Terpakai"
+                  : invite.revoked_at
+                    ? "Dicabut"
+                    : expired
+                      ? "Kedaluwarsa"
+                      : "Aktif";
+                return (
+                  <div className="row" key={invite.id}>
+                    <div className="row-main">
+                      <div className="row-title">
+                        Invite {formatDateTime(invite.created_at)}
+                      </div>
+                      <div className="row-meta">
+                        {invite.used_at
+                          ? `Dipakai ${formatDateTime(invite.used_at)}`
+                          : `Berlaku sampai ${formatDateTime(invite.expires_at)}`}
+                      </div>
+                    </div>
+                    <span className="tag">{status}</span>
+                    {status === "Aktif" ? (
+                      <button
+                        type="button"
+                        className="btn danger small"
+                        disabled={ctx.busy === "invite"}
+                        onClick={() => ctx.actions.revokeInvite(invite, agent)}
+                      >
+                        <ShieldOff size={15} /> Cabut
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+              <div
+                className="row-actions"
+                style={{ justifyContent: "flex-start", padding: "12px 0" }}
+              >
+                <button
+                  type="button"
+                  className="btn primary small"
+                  disabled={ctx.busy === "invite" || !agent.is_active}
+                  onClick={() => ctx.actions.createInvite(agent)}
+                >
+                  <Ticket size={15} /> Buat link invite
+                </button>
+                <a
+                  className="btn ghost small"
+                  href="/connect"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Link2 size={15} /> Halaman /connect
+                </a>
+              </div>
+              {!agent.is_active ? (
+                <Notice>
+                  Agent nonaktif tidak bisa menerima invite. Aktifkan lagi
+                  dulu.
+                </Notice>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
               <h2>Kelola agent</h2>
             </div>
             <div className="panel-body" style={{ paddingTop: 14 }}>
@@ -668,6 +844,7 @@ export default function AgentsView({ ctx }: { ctx: any }) {
     <div>
       {ctx.showAddAgent ? <AddAgentModal ctx={ctx} /> : null}
       <TokenOnceModal ctx={ctx} />
+      <InviteOnceModal ctx={ctx} />
       {selected ? (
         <AgentDetail key={selected.id} ctx={ctx} agent={selected} />
       ) : (

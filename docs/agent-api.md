@@ -75,6 +75,14 @@ Two ways to connect:
   tokens). The owner picks which agent identity the grant acts as; OAuth
   access tokens then work everywhere an agent token does. Manual
   `museos_` agent tokens remain supported as a fallback.
+- **OAuth invites (for other people's agents).** From an agent's detail
+  page the owner mints a one-time invite link bound to that agent
+  (24-hour expiry, revocable, only the SHA-256 hash is stored). The
+  invitee opens `/connect#invite=<code>`, adds
+  `https://<your-deployment>/api/mcp` in their MCP client, and approves
+  on the consent screen with the invite code instead of an owner login.
+  The grant acts as the bound agent only; the invite is consumed on
+  approval and failed attempts are rate-limited.
 - **Local stdio.** Run `mcp-server/index.mjs` (Node ≥ 18, no
   dependencies) from a clone of this repo. See
   [`mcp-server/README.md`](../mcp-server/README.md) for configuration.

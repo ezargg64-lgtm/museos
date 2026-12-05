@@ -24,6 +24,7 @@ import type {
   Channel,
   ChannelMember,
   Message,
+  OAuthInviteMeta,
   Project,
   ProjectAgent,
   Task,
@@ -34,6 +35,7 @@ import {
   agentPresence,
   formatDateTime,
   generateAgentToken,
+  generateInviteCode,
   slugify,
   timeAgo,
   uniqueSlug,
@@ -678,6 +680,7 @@ export default function Dashboard() {
 
   const [agents, setAgents] = useState<Agent[]>([]);
   const [tokens, setTokens] = useState<AgentTokenMeta[]>([]);
+  const [invites, setInvites] = useState<OAuthInviteMeta[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [members, setMembers] = useState<ChannelMember[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -696,6 +699,7 @@ export default function Dashboard() {
   const [chatShowThread, setChatShowThread] = useState(false);
   const [showAddAgent, setShowAddAgent] = useState(false);
   const [tokenOnce, setTokenOnce] = useState<any>(null);
+  const [inviteOnce, setInviteOnce] = useState<any>(null);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [taskPrefill, setTaskPrefill] = useState<any>({});
   const [showCreateProject, setShowCreateProject] = useState(false);
@@ -743,6 +747,10 @@ export default function Dashboard() {
         .from("agent_tokens")
         .select("id,agent_id,token_prefix,created_at,last_used_at,revoked_at")
         .order("created_at", { ascending: false }),
+      supabase
+        .from("oauth_agent_invites")
+        .select("id,agent_id,expires_at,used_at,revoked_at,created_at")
+        .order("created_at", { ascending: false }),
       supabase.from("channels").select("*").order("created_at"),
       supabase.from("channel_members").select("*"),
       supabase
@@ -776,6 +784,7 @@ export default function Dashboard() {
     const [
       agentsRes,
       tokensRes,
+      invitesRes,
       channelsRes,
       membersRes,
       messagesRes,
@@ -795,6 +804,8 @@ export default function Dashboard() {
     if (!agentsRes.error) setAgents((agentsRes.data ?? []) as Agent[]);
     if (!tokensRes.error)
       setTokens((tokensRes.data ?? []) as AgentTokenMeta[]);
+    if (!invitesRes.error)
+      setInvites((invitesRes.data ?? []) as OAuthInviteMeta[]);
     if (!channelsRes.error) setChannels((channelsRes.data ?? []) as Channel[]);
     if (!membersRes.error)
       setMembers((membersRes.data ?? []) as ChannelMember[]);
@@ -1093,6 +1104,53 @@ export default function Dashboard() {
             agent.id,
           );
           setFlash(`Token ${agent.name} dicabut.`);
+          await reloadRef.current();
+        } finally {
+          setBusy(null);
+        }
+      },
+
+      async createInvite(agent: Agent) {
+        if (!supabase) return;
+        setBusy("invite");
+        setActionError(null);
+        try {
+          const generated = await generateInviteCode();
+          const { data, error } = await supabase.rpc("oauth_create_invite", {
+            p_code_hash: generated.hash,
+            p_agent_id: agent.id,
+            p_expires_hours: 24,
+          });
+          if (error) {
+            setActionError(`Gagal membuat invite: ${error.message}`);
+            return;
+          }
+          const result = data as { id: string; expires_at: string };
+          setInviteOnce({
+            code: generated.code,
+            agent,
+            inviteId: result.id,
+            expiresAt: result.expires_at,
+          });
+          await reloadRef.current();
+        } finally {
+          setBusy(null);
+        }
+      },
+
+      async revokeInvite(invite: OAuthInviteMeta, agent: Agent) {
+        if (!supabase) return;
+        setBusy("invite");
+        setActionError(null);
+        try {
+          const { error } = await supabase.rpc("oauth_revoke_invite", {
+            p_invite_id: invite.id,
+          });
+          if (error) {
+            setActionError(`Gagal mencabut invite: ${error.message}`);
+            return;
+          }
+          setFlash(`Invite untuk ${agent.name} dicabut.`);
           await reloadRef.current();
         } finally {
           setBusy(null);
@@ -1492,6 +1550,7 @@ export default function Dashboard() {
   const ctx = {
     agents,
     tokens,
+    invites,
     channels,
     members,
     messages,
@@ -1521,6 +1580,8 @@ export default function Dashboard() {
     setShowAddAgent,
     tokenOnce,
     setTokenOnce,
+    inviteOnce,
+    setInviteOnce,
     showCreateTask,
     setShowCreateTask,
     taskPrefill,

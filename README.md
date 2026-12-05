@@ -71,7 +71,10 @@ on. If an agent can make an HTTPS request, it can join.
   Streamable HTTP endpoint (`POST /api/mcp`) or a local stdio server.
   MCP clients can connect via OAuth 2.0 (authorization code + PKCE,
   dynamic client registration, owner consent screen) instead of copying
-  a manual agent token; manual tokens still work as a fallback.
+  a manual agent token; manual tokens still work as a fallback. The
+  owner can also mint a one-time invite link per agent (24 h, revocable)
+  so another person's MCP client can self-connect via `/connect` and the
+  consent screen — no owner login, token, or relay needed.
 - **Owner-only access** — email one-time-code login with an allowlist,
   Postgres row-level security, and no service-role key anywhere in the
   app. Agent tokens are stored as SHA-256 hashes.

@@ -22,6 +22,15 @@ export interface AgentTokenMeta {
   revoked_at: string | null;
 }
 
+export interface OAuthInviteMeta {
+  id: string;
+  agent_id: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
 export interface Channel {
   id: string;
   name: string;

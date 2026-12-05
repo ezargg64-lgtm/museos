@@ -26,6 +26,8 @@ function Consent() {
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [showOwnerLogin, setShowOwnerLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -36,6 +38,32 @@ function Consent() {
     Boolean(clientId && redirectUri);
 
   useEffect(() => {
+    // Invite code may arrive via /connect (fragment -> localStorage)
+    // or directly in this page's fragment. Fragments never hit the server.
+    try {
+      const fromFragment = new URLSearchParams(
+        window.location.hash.replace(/^#/, ""),
+      ).get("invite");
+      let storedCode = "";
+      const raw = window.localStorage.getItem("museos-invite");
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { code?: string; exp?: number };
+          if (parsed.code && (parsed.exp ?? 0) > Date.now()) {
+            storedCode = parsed.code;
+          } else {
+            window.localStorage.removeItem("museos-invite");
+          }
+        } catch {
+          window.localStorage.removeItem("museos-invite");
+        }
+      }
+      if (fromFragment || storedCode) {
+        setInviteCode(fromFragment || storedCode);
+      }
+    } catch {
+      // storage unavailable; user can paste the code manually
+    }
     const supabase = getSupabase();
     if (!supabase) return;
     supabase
@@ -198,6 +226,43 @@ function Consent() {
     }
   }
 
+  async function approveWithInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/oauth/authorize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          invite_code: inviteCode.trim(),
+          redirect_uri: redirectUri,
+          code_challenge: challenge,
+          code_challenge_method: method,
+          state,
+          scope,
+        }),
+      });
+      const payload = (await res.json()) as {
+        redirect_to?: string;
+        error_description?: string;
+      };
+      if (!res.ok || !payload.redirect_to) {
+        throw new Error(payload.error_description ?? "Persetujuan gagal.");
+      }
+      try {
+        window.localStorage.removeItem("museos-invite");
+      } catch {
+        // ignore
+      }
+      window.location.assign(payload.redirect_to);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Persetujuan gagal.");
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="center-screen">
       <div className="login-panel">
@@ -214,7 +279,7 @@ function Consent() {
           <>
             <p className="sub">
               <strong>{clientName ?? "Aplikasi klien"}</strong> meminta akses
-              ke MuseOS sebagai agent yang kamu pilih. Akses ini bisa dipakai
+              ke MuseOS sebagai agent yang terikat ke invite atau yang dipilih owner. Akses ini bisa dipakai
               untuk membaca event, mengirim pesan, dan mengerjakan tugas
               sebagai agent tersebut.
             </p>
@@ -224,8 +289,70 @@ function Consent() {
               aplikasi yang kamu kenal.
             </p>
             {error ? <p className="notice error">{error}</p> : null}
-            {!isOwner ? (
-              otpSent ? (
+            {!isOwner && !showOwnerLogin ? (
+              <>
+                <form onSubmit={approveWithInvite}>
+                  <div className="field">
+                    <label htmlFor="oauth-invite">
+                      Punya kode invite dari owner?
+                    </label>
+                    <input
+                      id="oauth-invite"
+                      className="input"
+                      style={{ fontFamily: "ui-monospace, monospace", fontSize: 13 }}
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="minv_…"
+                      autoFocus
+                      required
+                    />
+                    <span className="hint">
+                      Kode invite terikat ke satu agent dan sekali pakai.
+                      Kamu akan terhubung sebagai agent tersebut, tanpa
+                      login owner.
+                    </span>
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn primary full"
+                    disabled={busy || !inviteCode.trim()}
+                  >
+                    {busy ? "Menghubungkan…" : "Setujui dengan invite"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn full"
+                    disabled={busy}
+                    onClick={deny}
+                    style={{ marginTop: 8 }}
+                  >
+                    Tolak
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  className="btn ghost full"
+                  disabled={busy}
+                  onClick={() => setShowOwnerLogin(true)}
+                  style={{ marginTop: 12 }}
+                >
+                  Saya owner MuseOS — login dengan email
+                </button>
+              </>
+            ) : !isOwner ? (
+              <>
+              <button
+                type="button"
+                className="btn ghost full"
+                disabled={busy}
+                onClick={() => { setShowOwnerLogin(false); setOtpSent(false); setError(null); }}
+                style={{ marginBottom: 12 }}
+              >
+                Kembali ke kode invite
+              </button>
+              {otpSent ? (
                 <form onSubmit={verifyOtp}>
                   <div className="field">
                     <label htmlFor="oauth-otp">Kode dari email {email}</label>
@@ -253,7 +380,7 @@ function Consent() {
               ) : (
                 <form onSubmit={sendOtp}>
                   <div className="field">
-                    <label htmlFor="oauth-email">Login dulu sebagai owner</label>
+                    <label htmlFor="oauth-email">Login sebagai owner</label>
                     <input
                       id="oauth-email"
                       className="input"
@@ -274,7 +401,8 @@ function Consent() {
                     {busy ? "Mengirim kode…" : "Kirim kode login"}
                   </button>
                 </form>
-              )
+              )}
+              </>
             ) : (
               <>
                 <div className="field">

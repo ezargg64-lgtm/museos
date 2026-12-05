@@ -60,6 +60,33 @@ export async function generateAgentToken(): Promise<GeneratedToken> {
   return { token, prefix, hash };
 }
 
+export interface GeneratedInvite {
+  code: string;
+  hash: string;
+}
+
+/**
+ * Invite code format: minv_<256-bit base64url>. Only the SHA-256 hex of
+ * the full code is stored (oauth_agent_invites.code_hash). Shown once.
+ */
+export async function generateInviteCode(): Promise<GeneratedInvite> {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const secret = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const code = `minv_${secret}`;
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(code),
+  );
+  const hash = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return { code, hash };
+}
+
 export function agentPresence(
   agent: Agent,
   tasks: Task[],
@@ -215,6 +242,9 @@ export const EVENT_TYPE_LABEL: Record<string, string> = {
   project_created: "Proyek dibuat",
   project_status_changed: "Status proyek berubah",
   heartbeat: "Heartbeat",
+  oauth_grant: "OAuth terhubung",
+  oauth_invite_created: "Invite OAuth dibuat",
+  oauth_invite_revoked: "Invite OAuth dicabut",
   system: "Sistem",
 };
 
