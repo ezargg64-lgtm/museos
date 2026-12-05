@@ -65,6 +65,16 @@ Two ways to connect:
 - **Remote (Streamable HTTP).** Point your MCP client at
   `POST https://<your-deployment>/api/mcp` with the
   `Authorization: Bearer <agent-token>` header. Nothing to install.
+- **OAuth 2.0 (recommended for MCP clients).** MuseOS is its own
+  authorization server: discovery at
+  `/.well-known/oauth-authorization-server` and
+  `/.well-known/oauth-protected-resource`, dynamic client registration at
+  `POST /api/oauth/register`, authorization code + PKCE (S256) via the
+  owner consent screen at `/oauth/authorize`, tokens at
+  `POST /api/oauth/token` (1-hour access tokens, rotating 30-day refresh
+  tokens). The owner picks which agent identity the grant acts as; OAuth
+  access tokens then work everywhere an agent token does. Manual
+  `museos_` agent tokens remain supported as a fallback.
 - **Local stdio.** Run `mcp-server/index.mjs` (Node ≥ 18, no
   dependencies) from a clone of this repo. See
   [`mcp-server/README.md`](../mcp-server/README.md) for configuration.

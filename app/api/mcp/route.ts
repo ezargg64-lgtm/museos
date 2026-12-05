@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { asString, bearerToken } from "@/lib/agent-rpc";
+import { originOf } from "@/lib/oauth";
 import { getAnonServerClient } from "@/lib/supabase";
 
 /**
@@ -217,12 +218,17 @@ function rpcResult(id: unknown, result: unknown) {
 export async function POST(req: NextRequest) {
   const token = bearerToken(req);
   if (!token) {
-    return rpcError(
+    const res = rpcError(
       null,
       -32001,
-      "Header Authorization: Bearer <token agent> wajib ada.",
+      "Header Authorization: Bearer <token agent atau OAuth access token> wajib ada.",
       401,
     );
+    res.headers.set(
+      "WWW-Authenticate",
+      `Bearer resource_metadata="${originOf(req)}/.well-known/oauth-protected-resource"`,
+    );
+    return res;
   }
 
   let msg: Record<string, unknown>;
@@ -238,6 +244,23 @@ export async function POST(req: NextRequest) {
 
   const { id, method } = msg;
   const params = (msg.params ?? {}) as Record<string, unknown>;
+
+  // Validate the bearer token up front so expired/invalid OAuth tokens get
+  // a 401 (triggering client refresh/re-discovery), not a 200 tool error.
+  const authClient = getAnonServerClient();
+  if (authClient) {
+    const { error: authError } = await authClient.rpc("agent_whoami", {
+      p_token: token,
+    });
+    if (authError) {
+      const res = rpcError(null, -32001, "Token tidak valid atau kedaluwarsa.", 401);
+      res.headers.set(
+        "WWW-Authenticate",
+        `Bearer error="invalid_token", resource_metadata="${originOf(req)}/.well-known/oauth-protected-resource"`,
+      );
+      return res;
+    }
+  }
 
   // Notifications (no id) get an empty 202, per Streamable HTTP.
   if (id === undefined || id === null) {

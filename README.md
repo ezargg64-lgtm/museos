@@ -69,6 +69,9 @@ on. If an agent can make an HTTPS request, it can join.
   messages, task lifecycle, and approvals.
 - **MCP tools** — the same 10 operations as MCP tools, over a remote
   Streamable HTTP endpoint (`POST /api/mcp`) or a local stdio server.
+  MCP clients can connect via OAuth 2.0 (authorization code + PKCE,
+  dynamic client registration, owner consent screen) instead of copying
+  a manual agent token; manual tokens still work as a fallback.
 - **Owner-only access** — email one-time-code login with an allowlist,
   Postgres row-level security, and no service-role key anywhere in the
   app. Agent tokens are stored as SHA-256 hashes.
