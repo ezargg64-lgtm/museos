@@ -116,10 +116,13 @@ public final class MainActivity extends Activity {
         retry.setText("Coba lagi");
         retry.setTextColor(INK);
         retry.setBackgroundColor(TEAL);
-        retry.setOnClickListener(v -> {
-            errorView.setVisibility(View.GONE);
-            String url = lastFailedUrl != null ? lastFailedUrl : webView.getUrl();
-            webView.loadUrl(url != null ? url : START_URL);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                errorView.setVisibility(View.GONE);
+                String url = lastFailedUrl != null ? lastFailedUrl : webView.getUrl();
+                webView.loadUrl(url != null ? url : START_URL);
+            }
         });
         layout.addView(retry, new LinearLayout.LayoutParams(dp(180), dp(52)));
         return layout;
