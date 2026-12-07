@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
-        progressBar.setProgressDrawableTintList(android.content.res.ColorStateList.valueOf(TEAL));
+        progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(TEAL));
         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.TOP);
         root.addView(progressBar, progressParams);
