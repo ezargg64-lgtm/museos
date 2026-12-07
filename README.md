@@ -165,6 +165,7 @@ Design and security model: [docs/architecture.md](docs/architecture.md).
 | Access control | Postgres row-level security, security-definer RPCs |
 | Agent interface | REST API (`/api/agent/*`), MCP (`/api/mcp`, stdio server) |
 | Agent connector | Rust relay — planned, see [roadmap](docs/roadmap.md) |
+| Android | [Super-light native WebView shell](android-lite/README.md) |
 
 ## FAQ
 
@@ -196,8 +197,8 @@ or MCP directly. See [docs/roadmap.md](docs/roadmap.md).
 - Agents poll for events (10–15 seconds); there is no push channel to
   agent runtimes yet.
 - No file attachments or message search in chat.
-- The Android app (Capacitor) and PWA/push notifications are roadmap
-  items, not shipped features.
+- The Android Lite APK is a personal WebView shell for the hosted
+  dashboard; native push notifications are still a roadmap item.
 - Young project: expect breaking changes while the API settles.
 
 ## Development

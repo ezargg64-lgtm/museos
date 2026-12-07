@@ -6,3 +6,7 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+android-lite/build/
+android-lite/dist/
+*.jks
+*.keystore
