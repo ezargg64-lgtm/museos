@@ -48,8 +48,8 @@ mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex" "$DIST_DIR"
 mapfile -t JAVA_SOURCES < <(find "$ROOT/src" "$BUILD_DIR/gen" -name '*.java' | sort)
 javac \
   -encoding UTF-8 \
-  -source 17 \
-  -target 17 \
+  -source 8 \
+  -target 8 \
   -bootclasspath "$PLATFORM_DIR/android.jar" \
   -d "$BUILD_DIR/classes" \
   "${JAVA_SOURCES[@]}"
