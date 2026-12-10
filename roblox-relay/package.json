@@ -1,0 +1,1 @@
+{"description":"Relay MuseOS tasks to Roblox Studio's built-in MCP server (runs on the Studio PC).","engines":{"node":">=18"},"name":"museos-roblox-relay","private":true,"scripts":{"check":"node relay.mjs --check","start":"node relay.mjs","test":"node --test"},"type":"module","version":"0.1.0"}
