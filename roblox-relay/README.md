@@ -7,6 +7,19 @@ setelah kamu approve — mengubah place yang sedang terbuka di Studio kamu.
 
 Tanpa dependency. Node ≥ 18 saja.
 
+## Cara-cara konek (MuseOS = cara utama)
+
+| Cara | Kapan dipakai | Approval write tool |
+| --- | --- | --- |
+| **1. MuseOS relay (utama, dokumen ini)** | Muse di cloud mengendalikan Studio lewat task MuseOS | Di dashboard MuseOS, per task |
+| 2. Direct mode ([README-direct.md](README-direct.md)) | Agent/connector lain connect langsung ke endpoint HTTPS relay lewat tunnel | Write mati secara default; dinyalakan manual di PC |
+| 3. MCP client lokal (Codex/Claude/Cursor/dll.) | Agent yang jalan di PC yang sama dengan Studio, via Quick connect bawaan Studio | Tergantung client-nya |
+| 4. Rojo + Git | Edit script sebagai file di repo, sync ke Studio; tanpa akses live ke place | Review commit/PR |
+
+Cara utama kita adalah **MuseOS relay**: tidak perlu tunnel publik, token
+hanya keluar dari PC (polling), dan setiap aksi write menunggu approval
+owner di dashboard.
+
 ## Prasyarat
 
 1. **Node.js 18+** terinstall di PC (`node --version`).
