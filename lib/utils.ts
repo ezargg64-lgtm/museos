@@ -176,11 +176,10 @@ export const APPROVAL_STATUS_LABEL: Record<string, string> = {
 
 export const RUNTIME_OPTIONS = [
   { value: "muse-relay", label: "Muse relay" },
-  { value: "nodejs", label: "Node.js" },
+  { value: "node", label: "Node.js" },
   { value: "python", label: "Python" },
-  { value: "telegram-bot", label: "Telegram bot" },
-  { value: "rust-connector", label: "Rust connector" },
-  { value: "custom-https", label: "Custom HTTPS client" },
+  { value: "telegram", label: "Telegram bot" },
+  { value: "custom", label: "Custom HTTPS client" },
 ];
 
 export function runtimeLabel(value: string | null | undefined): string {

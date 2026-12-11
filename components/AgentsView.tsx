@@ -245,7 +245,7 @@ function AddAgentModal({ ctx }: { ctx: any }) {
   const [form, setForm] = useState({
     name: "",
     division: "umum",
-    runtime_type: "custom-https",
+    runtime_type: "custom",
     machine_label: "",
     description: "",
   });
@@ -491,7 +491,7 @@ function AgentDetail({ ctx, agent }: { ctx: any; agent: Agent }) {
   const [form, setForm] = useState({
     name: agent.name,
     division: agent.division ?? "",
-    runtime_type: agent.runtime_type ?? "custom-https",
+    runtime_type: agent.runtime_type ?? "custom",
     machine_label: agent.machine_label ?? "",
     description: agent.description ?? "",
   });
