@@ -97,6 +97,19 @@ const RUNNERS = {
       },
     }),
   museos_get_approval: (a) => api(`/api/agent/approvals/${a.approval_id}`),
+  museos_list_agents: () => api("/api/agent/agents"),
+  museos_create_task: (a) =>
+    api("/api/agent/tasks", {
+      method: "POST",
+      body: {
+        title: a.title,
+        instructions: a.instructions,
+        assigned_agent_slug: a.assigned_agent_slug || null,
+        assigned_division: a.assigned_division || null,
+        priority: a.priority || "normal",
+      },
+    }),
+  museos_get_task: (a) => api(`/api/agent/tasks/${a.task_id}`),
 };
 
 const TOOLS = MCP_TOOLS.map((tool) => ({ ...tool, run: RUNNERS[tool.name] }));

@@ -129,4 +129,36 @@ export const MCP_TOOLS = [
       required: ["approval_id"],
     },
   },
+  {
+    name: "museos_list_agents",
+    description:
+      "Khusus head agent: daftar semua agent MuseOS beserta slug, divisi, dan status online. Pakai untuk memilih tujuan tugas.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "museos_create_task",
+    description:
+      "Khusus head agent: buat tugas untuk agent lain (assigned_agent_slug) atau divisi. Owner tidak perlu membuat tugas manual di dashboard. Aksi berisiko agent tujuan tetap lewat approval owner.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: str("Judul tugas singkat."),
+        instructions: str("Instruksi lengkap untuk agent tujuan."),
+        assigned_agent_slug: str("Slug agent tujuan, mis. roblox. Kosongkan bila memakai divisi."),
+        assigned_division: str("Divisi tujuan bila tidak menunjuk agent tertentu."),
+        priority: { type: "string", enum: ["low", "normal", "high"], description: "Prioritas. Default normal." },
+      },
+      required: ["title", "instructions"],
+    },
+  },
+  {
+    name: "museos_get_task",
+    description:
+      "Baca status dan hasil tugas berdasarkan task_id. Head agent bisa membaca semua tugas; agent lain hanya tugasnya sendiri.",
+    inputSchema: {
+      type: "object",
+      properties: { task_id: str("UUID tugas dari museos_create_task.") },
+      required: ["task_id"],
+    },
+  },
 ];

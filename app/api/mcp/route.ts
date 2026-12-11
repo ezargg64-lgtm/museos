@@ -97,6 +97,21 @@ const RPC: Record<
     rpc: "agent_get_approval",
     args: (a) => ({ p_approval_id: asString(a.approval_id) }),
   },
+  museos_list_agents: { rpc: "agent_list_agents", args: () => ({}) },
+  museos_create_task: {
+    rpc: "agent_create_task",
+    args: (a) => ({
+      p_title: asString(a.title),
+      p_instructions: asString(a.instructions),
+      p_assigned_agent_slug: asString(a.assigned_agent_slug),
+      p_assigned_division: asString(a.assigned_division),
+      p_priority: asString(a.priority) ?? "normal",
+    }),
+  },
+  museos_get_task: {
+    rpc: "agent_get_task",
+    args: (a) => ({ p_task_id: asString(a.task_id) }),
+  },
 };
 
 const TOOLS: ToolDef[] = MCP_TOOLS.map((tool) => ({
